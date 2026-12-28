@@ -174,3 +174,24 @@ Tests: 79/79 dependency-free Node tests passed with RUN_VIDEO_TESTS=1, including
 No new npm packages required. In server/.env optionally configure CALL_STUN_URL and both CALL_TURN_URL/CALL_TURN_SECRET. Do not use the example hostnames as real endpoints. Run npm install, npm test, npm run build and npm run dev. Sign in as two mutually following accounts in separate browser profiles, create a conversation, open Calls and accept on the second account. Use headphones to prevent audio feedback. Test on HTTPS or localhost; for cross-network testing configure a trusted TURN relay.
 
 Verification: 24 new dependency-free call-policy tests passed in Node. Phase 7 previously passed 79 tests (including 2 FFmpeg process tests); those were not rerun for this increment. Full build, browser media, actual peer connections, MongoDB/API, TURN, concurrency and cross-network tests are not verified. npm registry lookup was unavailable in the current environment. See docs/PHASE8-TEST-RESULTS.txt.
+
+## Phase 9 — Group administration, interests and delivery checks (v0.9.0)
+
+- Group owners can rename a group, remove current members, and transfer ownership to an active unblocked current member. Management remains available to the owner when a group is otherwise unavailable due to a block/inactive member. Blocked or inactive member names are hidden in the management screen. Owners must transfer before leaving a group with other members; existing orphaned groups from older versions need an operator repair. New member invitations and moderator roles within a group are not included in this increment. Group membership changes use an atomic owner/member snapshot predicate. A request already authorized before removal may complete; removal does not erase copies already received.
+- Private interest preferences: up to 10 explicit hashtags, editable and clearable under Settings. The optional For you tab filters the already-authorized feed by matching hashtags and sorts newest first, using the existing cursor. No behavior tracking, hidden scoring or private-message analysis. Empty preferences return an empty feed; Discover and Following remain unchanged.
+- Multi-stage Dockerfile with Node 22 and FFmpeg, non-root runtime and health check. GitHub Actions CI definition installs dependencies, runs policy/FFmpeg tests, builds TypeScript/Vite, runs an API smoke test against disposable MongoDB, and builds the image. It does not deploy, publish images or use production credentials. There is no package lock yet, so dependency installation is not fully reproducible; generate and commit a lockfile after a successful install, then switch to npm ci.
+- CI smoke uses synthetic accounts in connectloop_ci only. Do not run the smoke script against a real database. The CI-only secret is not a deployment secret.
+
+### Production-style container build (staging only)
+
+```bash
+docker build -t connectloop:local .
+docker volume create connectloop_media
+docker run --rm -p 127.0.0.1:4000:4000 --env-file /path/to/your/server.env -e NODE_ENV=production -e MEDIA_DIR=/app/media -v connectloop_media:/app/media connectloop:local
+```
+
+Set a real SESSION_SECRET, reachable MONGODB_URI, HTTPS APP_ORIGIN and TRUST_PROXY=1 only behind a trusted single reverse proxy that sets forwarded headers. For production, route the HTTPS site and Socket.IO through that proxy. The loopback example exposes only a local staging port; secure cookies require HTTPS (or an appropriate localhost development configuration). MongoDB running on the host must be reachable from inside the container, not 127.0.0.1 inside it. Use Atlas or an operator-configured private Docker network. Persist media and MongoDB; test backup/restore. Set SMTP and ICE credentials separately. Do not expose untrusted video processing publicly without sandboxing and resource limits.
+
+### Verification
+
+19 new Node policy tests passed locally using Node v22.16.0; both policy and test files matched the candidate Git blob hashes. Previous phases accumulated 103 tests with historical passes; the combined suite was not rerun for Phase 9 here. npm registry DNS and Docker availability prevent local build/container verification. Check GitHub Actions for actual CI outcomes. Cloudinary, PWA/offline installation, new group invitations, ranked recommendations, deployment, and full security/browser/scale testing remain pending.

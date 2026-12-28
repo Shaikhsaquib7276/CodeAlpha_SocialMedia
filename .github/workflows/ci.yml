@@ -1,0 +1,54 @@
+name: ConnectLoop CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    env:
+      NODE_ENV: test
+      PORT: 4000
+      MONGODB_URI: mongodb://127.0.0.1:27017/connectloop_ci
+      SESSION_SECRET: ci-only-not-a-production-secret-1234567890
+      APP_ORIGIN: http://127.0.0.1:5173
+      MEDIA_DIR: /tmp/connectloop-ci-media
+      RUN_VIDEO_TESTS: "1"
+      RUN_DISPOSABLE_API_SMOKE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Node policy and FFmpeg tests
+        run: npm test
+      - name: TypeScript and Vite build
+        run: npm run build
+      - name: API integration smoke
+        shell: bash
+        run: |
+          npm run start > /tmp/connectloop-api.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/connectloop-api.log' EXIT
+          for i in {1..45}; do
+            if curl -fsS http://127.0.0.1:4000/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4000/api/health
+          node server/test/api-smoke.mjs
+      - name: Build container
+        run: docker build -t connectloop:ci .

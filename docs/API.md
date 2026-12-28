@@ -140,3 +140,16 @@ All routes require an active session; mutations require CSRF. Starting and live-
 | PUT | /calls/:id/signal | {clientId:UUID,type:"offer" or "answer",sdp:string}; max 24,000 UTF-8 bytes, once per side after acceptance |
 
 SDP is not returned in history or incoming lists. Signaling is not media recording. Server expiry and history are independent of browser playback state.
+
+## Phase 9
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | /preferences/interests | Current account's private hashtag preferences |
+| PUT | /preferences/interests | {interests:string[]}; normalized, at most 10 unique hashtags; [] clears |
+| GET | /feed?mode=interests&cursor=... | Authorized matching posts, chronological pagination |
+| GET | /groups/:id/management | Owner-only group metadata and member roster |
+| PATCH | /groups/:id/management | {action:"rename",name} or {action:"remove" or "transfer",userId}; owner only |
+| DELETE | /groups/:id/membership | Existing member leave; current owner must first transfer if other members remain |
+
+Group management may be used to remove unavailable members. New members cannot be added through this endpoint. Ownership or membership changes during an update return 409. All mutations require CSRF and authenticated sessions.

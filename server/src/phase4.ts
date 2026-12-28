@@ -8,6 +8,7 @@ import {graph} from './social.js';
 import {config} from './config.js';
 import {signal} from './realtime.js';
 import {canViewStory,canUseGroup} from './phase4-policy.mjs';
+import {mayManageGroup,mayRemoveMember,mayTransferOwner,mayLeaveGroup} from './phase9-policy.mjs';
 const ref={type:Schema.Types.ObjectId,required:true};
 const storySchema=new Schema({authorId:ref,text:{type:String,default:''},mediaId:Schema.Types.ObjectId,visibility:{type:String,enum:['public','followers','only-me'],required:true},expiresAt:{type:Date,required:true},highlight:{type:Boolean,default:false}},{timestamps:true});
 storySchema.index({authorId:1,createdAt:-1});storySchema.index({expiresAt:1,highlight:1});
@@ -31,9 +32,54 @@ phase4.delete('/stories/:id',auth,wrap(async(req,res)=>{const s=await Story.find
 async function groupAllowed(members:Types.ObjectId[],viewer:Types.ObjectId){const [active,blocks]=await Promise.all([User.find({_id:{$in:members},status:'active'}).select('_id'),Block.find({blockerId:{$in:members},blockedId:{$in:members}})]);return canUseGroup({viewer:String(viewer),members:members.map(String),active:active.map(u=>String(u._id)),blockedPairs:blocks.map(b=>[String(b.blockerId),String(b.blockedId)])})}
 async function getGroup(id:Types.ObjectId,viewer:Types.ObjectId){const g=await Group.findOne({_id:id,members:viewer});if(!g||!await groupAllowed(g.members,viewer))throw new HttpError(404,'Group unavailable.');return g}
 phase4.post('/groups',auth,wrap(async(req,res)=>{const d=z.object({name:z.string().trim().min(1).max(60),members:z.array(objectId).min(2).max(11)}).strict().parse(req.body);const viewer=me(req),members=[...new Set([String(viewer),...d.members.map(x=>String(oid(x)))])].map(oid);if(members.length<3||!await groupAllowed(members,viewer))throw new HttpError(400,'Select at least two distinct eligible accounts.');const others=members.filter(id=>!same(id,viewer));const mutual=await Follow.countDocuments({status:'accepted',$or:[{followerId:viewer,followingId:{$in:others}},{followingId:viewer,followerId:{$in:others}}]});if(mutual!==others.length*2)throw new HttpError(403,'Group members must mutually follow you.');if(await Group.countDocuments({ownerId:viewer})>=50)throw new HttpError(429,'Group quota reached.');const g=await Group.create({name:d.name,ownerId:viewer,members});for(const id of members)void signal(String(id));res.status(201).json({id:String(g._id)})}));
-phase4.get('/groups',auth,wrap(async(req,res)=>{const viewer=me(req),rows=await Group.find({members:viewer,...(req.query.before?{_id:{$lt:oid(req.query.before)}}:{})}).sort({_id:-1}).limit(31);const items=[];for(const g of rows.slice(0,30)){const available=await groupAllowed(g.members,viewer);items.push({id:String(g._id),name:available?g.name:'Unavailable group',members:available?g.members.map(String):[],available})}res.json({items,nextCursor:rows.length>30?String(rows[29]._id):null})}));
+phase4.get('/groups',auth,wrap(async(req,res)=>{const viewer=me(req),rows=await Group.find({members:viewer,...(req.query.before?{_id:{$lt:oid(req.query.before)}}:{})}).sort({_id:-1}).limit(31);const items=[];for(const g of rows.slice(0,30)){const available=await groupAllowed(g.members,viewer);items.push({id:String(g._id),name:available?g.name:'Unavailable group',members:available?g.members.map(String):[],isOwner:same(g.ownerId,viewer),available})}res.json({items,nextCursor:rows.length>30?String(rows[29]._id):null})}));
 phase4.get('/groups/:id/messages',auth,wrap(async(req,res)=>{const viewer=me(req),g=await getGroup(oid(req.params.id),viewer),rows=await GroupMessage.find({groupId:g._id,...(req.query.before?{_id:{$lt:oid(req.query.before)}}:{})}).sort({_id:-1}).limit(51);const [users,receipts]=await Promise.all([User.find({_id:{$in:g.members},status:'active'}),GroupReceipt.find({groupId:g._id,userId:{$in:g.members}})]);res.json({items:rows.slice(0,50).map(m=>({id:String(m._id),senderId:String(m.senderId),sender:users.find(u=>same(u._id,m.senderId))?.displayName??'Member',text:m.text,createdAt:m.createdAt,readBy:receipts.filter(r=>!same(r.userId,m.senderId)&&String(r.lastReadId)>=String(m._id)).length})),nextCursor:rows.length>50?String(rows[49]._id):null})}));
 phase4.post('/groups/:id/messages',auth,wrap(async(req,res)=>{const viewer=me(req),g=await getGroup(oid(req.params.id),viewer),d=z.object({clientId:z.string().uuid(),text:z.string().trim().min(1).max(2000)}).strict().parse(req.body);let m;try{m=await GroupMessage.create({...d,groupId:g._id,senderId:viewer})}catch(e:any){if(e.code!==11000)throw e;m=await GroupMessage.findOne({groupId:g._id,senderId:viewer,clientId:d.clientId});if(!m||m.text!==d.text)throw new HttpError(409,'Message identifier already used.')}for(const id of g.members)void signal(String(id));res.status(201).json({id:String(m._id)})}));
 phase4.put('/groups/:id/read',auth,wrap(async(req,res)=>{const viewer=me(req),g=await getGroup(oid(req.params.id),viewer),id=oid(z.object({messageId:objectId}).strict().parse(req.body).messageId);if(!await GroupMessage.exists({_id:id,groupId:g._id}))throw new HttpError(404,'Message unavailable.');const filter={groupId:g._id,userId:viewer};let changed=false;try{const result=await GroupReceipt.updateOne(filter,{$max:{lastReadId:id},$setOnInsert:filter},{upsert:true});changed=!!(result.modifiedCount||result.upsertedCount)}catch(e:any){if(e.code!==11000)throw e;changed=!!(await GroupReceipt.updateOne(filter,{$max:{lastReadId:id}})).modifiedCount}if(changed)for(const member of g.members)if(!same(member,viewer))void signal(String(member));res.status(204).end()}));
 
-phase4.delete('/groups/:id/membership',auth,wrap(async(req,res)=>{const viewer=me(req),g=await Group.findOneAndUpdate({_id:oid(req.params.id),members:viewer},{$pull:{members:viewer}});if(!g)throw new HttpError(404,'Group unavailable.');for(const member of g.members)void signal(String(member));res.status(204).end()}));
+function ownerInput(g:{ownerId:Types.ObjectId;members:Types.ObjectId[]},viewer:Types.ObjectId){return {owner:String(g.ownerId),viewer:String(viewer),members:g.members.map(String)}}
+async function managedGroup(id:Types.ObjectId,viewer:Types.ObjectId){
+  const g=await Group.findOne({_id:id,members:viewer});
+  if(!g||!mayManageGroup(ownerInput(g,viewer)))throw new HttpError(404,'Group management unavailable.');
+  return g;
+}
+phase4.get('/groups/:id/management',auth,wrap(async(req,res)=>{
+  const viewer=me(req),g=await managedGroup(oid(req.params.id),viewer),graphData=await graph(viewer);
+  const visibleIds=g.members.filter(id=>!graphData.blocked.some(b=>same(b,id)));
+  const people=await User.find({_id:{$in:visibleIds},status:'active'}).select('displayName username');
+  res.json({id:String(g._id),name:g.name,members:g.members.map(id=>{
+    const u=people.find(p=>same(p._id,id));return {id:String(id),displayName:u?.displayName??'Unavailable member',username:u?.username??null,canTransfer:!!u&&!same(id,viewer)};
+  })});
+}));
+phase4.patch('/groups/:id/management',auth,wrap(async(req,res)=>{
+  const viewer=me(req),g=await managedGroup(oid(req.params.id),viewer);
+  const d=z.discriminatedUnion('action',[
+    z.object({action:z.literal('rename'),name:z.string().trim().min(1).max(60)}).strict(),
+    z.object({action:z.literal('remove'),userId:objectId}).strict(),
+    z.object({action:z.literal('transfer'),userId:objectId}).strict()
+  ]).parse(req.body);
+  const filter={_id:g._id,ownerId:viewer,members:g.members};
+  let result;
+  if(d.action==='rename')result=await Group.updateOne(filter,{$set:{name:d.name}});
+  else{
+    const target=oid(d.userId),input={...ownerInput(g,viewer),target:String(target)};
+    if(d.action==='remove'){
+      if(!mayRemoveMember(input))throw new HttpError(400,'Choose another current group member.');
+      result=await Group.updateOne(filter,{$pull:{members:target}});
+    }else{
+      const [active,blocked]=await Promise.all([User.exists({_id:target,status:'active'}),Block.exists({$or:[{blockerId:viewer,blockedId:target},{blockerId:target,blockedId:viewer}]})]);
+      if(!mayTransferOwner({...input,eligible:!!active&&!blocked}))throw new HttpError(400,'Choose an active, unblocked current member.');
+      result=await Group.updateOne(filter,{$set:{ownerId:target}});
+    }
+  }
+  if(!result.matchedCount)throw new HttpError(409,'Group membership changed. Refresh and try again.');
+  for(const member of g.members)void signal(String(member));res.status(204).end();
+}));
+phase4.delete('/groups/:id/membership',auth,wrap(async(req,res)=>{
+  const viewer=me(req),g=await Group.findOne({_id:oid(req.params.id),members:viewer});
+  if(!g)throw new HttpError(404,'Group unavailable.');
+  if(!mayLeaveGroup(ownerInput(g,viewer)))throw new HttpError(409,'Transfer ownership to another member before leaving.');
+  const result=await Group.updateOne({_id:g._id,ownerId:g.ownerId,members:g.members},{$pull:{members:viewer}});
+  if(!result.matchedCount)throw new HttpError(409,'Group membership changed. Refresh and try again.');
+  for(const member of g.members)void signal(String(member));res.status(204).end();
+}));
