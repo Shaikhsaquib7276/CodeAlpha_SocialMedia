@@ -123,3 +123,20 @@ Image uploads remain validated and compressed by the existing media router. Dele
 | GET | /posts/:id/video/poster | Private JPEG thumbnail, no-store |
 
 Post objects include hasVideo. The video reference is not a public asset URL. Video and poster routes enforce the same visiblePost policy as existing images. All existing post engagement and report endpoints apply. Upload returns 422 for invalid media, 503 if processing unavailable/busy, 413 for oversized bodies and 429 for quota/rate limits.
+
+## Phase 8 — Call signaling
+
+All routes require an active session; mutations require CSRF. Starting and live-state/signaling/accept requests enforce mutual follows, conversation membership, and blocks. Decline/end remain possible without mutual following so that users can terminate invitations.
+
+| Method | Path | Body / result |
+|---|---|---|
+| POST | /calls | {conversationId,kind:"audio" or "video",clientId:UUID}; create ringing invite |
+| GET | /calls/incoming | Eligible incoming invites with caller profile |
+| GET | /calls/history?before=... | Finished invitation outcomes, 30 per page |
+| PUT | /calls/:id/accept | {clientId:UUID}; callee only, atomically claim device |
+| PUT | /calls/:id/decline | Callee only while ringing |
+| PUT | /calls/:id/end | {clientId:UUID}; claimed participant |
+| PUT | /calls/:id/state | {clientId:UUID}; renew accepted lease; return state, authorized SDP and configured ICE servers |
+| PUT | /calls/:id/signal | {clientId:UUID,type:"offer" or "answer",sdp:string}; max 24,000 UTF-8 bytes, once per side after acceptance |
+
+SDP is not returned in history or incoming lists. Signaling is not media recording. Server expiry and history are independent of browser playback state.

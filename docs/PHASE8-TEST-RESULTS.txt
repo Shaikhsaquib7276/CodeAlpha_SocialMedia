@@ -1,0 +1,8 @@
+Phase 8 verification
+New Node policy tests: 24/24 passed using Node v22.16.0.
+Tested call-policy.mjs blob c14004bfd81b0811e537d50c6eff42250875bade.
+Test file import path adapted for standalone run; repository test blob 949b54c31851f6842a38b1dfe913c935222a17b0.
+Cases: caller/callee roles, outsider denial, device ownership, ring/lease expiry, acceptance/decline/end transitions, accepted-only offer/answer, single signal and signal expiry.
+Previous Phase 7 test run: 79/79 passed, not rerun this increment.
+Full dependency install/build, actual WebRTC media, browser, MongoDB/API, signaling races, TURN and cross-network integration: not run.
+Manual checklist: two mutual followers accept audio and video, decline and cancel, camera permission denied, mute/unmute, camera toggle, start/stop screen share, third user attempts signaling or history, block/unfollow and suspend during call, concurrent accepts on two devices, stale ring and heartbeat, local track release after navigation, no SDP in history, server periodic expiry cleanup, client signaling-loss watchdog, TURN relay with restrictive NAT.
