@@ -1,7 +1,7 @@
 import mongoose,{Schema} from 'mongoose';
 const ref={type:Schema.Types.ObjectId,required:true};
 const userSchema=new Schema({username:{type:String,required:true,unique:true},email:{type:String,required:true,unique:true,select:false},passwordHash:{type:String,required:true,select:false},displayName:{type:String,required:true},bio:{type:String,default:''},avatarMediaId:Schema.Types.ObjectId,coverMediaId:Schema.Types.ObjectId,emailVerified:{type:Boolean,default:false},sessionVersion:{type:Number,default:0},resetDigest:{type:String,select:false},resetExpires:Date,verifyDigest:{type:String,select:false},verifyExpires:Date,privateAccount:{type:Boolean,default:false},role:{type:String,enum:['user','moderator','admin'],default:'user'},status:{type:String,enum:['active','suspended'],default:'active'}},{timestamps:true});
-const postSchema=new Schema({authorId:ref,text:{type:String,default:'',maxlength:2000},mediaIds:{type:[Schema.Types.ObjectId],default:[]},hashtags:{type:[String],default:[]},visibility:{type:String,enum:['public','followers','only-me'],default:'public'},status:{type:String,enum:['active','removed'],default:'active'}},{timestamps:true});postSchema.index({authorId:1,createdAt:-1,_id:-1});postSchema.index({createdAt:-1,_id:-1});postSchema.index({text:'text'});
+const postSchema=new Schema({authorId:ref,text:{type:String,default:'',maxlength:2000},mediaIds:{type:[Schema.Types.ObjectId],default:[]},videoId:Schema.Types.ObjectId,hashtags:{type:[String],default:[]},visibility:{type:String,enum:['public','followers','only-me'],default:'public'},status:{type:String,enum:['active','removed'],default:'active'}},{timestamps:true});postSchema.index({authorId:1,createdAt:-1,_id:-1});postSchema.index({createdAt:-1,_id:-1});postSchema.index({text:'text'});postSchema.index({videoId:1,createdAt:-1,_id:-1},{sparse:true});
 const followSchema=new Schema({followerId:ref,followingId:ref,status:{type:String,enum:['pending','accepted'],required:true}},{timestamps:true});followSchema.index({followerId:1,followingId:1},{unique:true});followSchema.index({followingId:1,status:1});
 const blockSchema=new Schema({blockerId:ref,blockedId:ref},{timestamps:true});blockSchema.index({blockerId:1,blockedId:1},{unique:true});blockSchema.index({blockedId:1});
 const commentSchema=new Schema({postId:ref,authorId:ref,text:{type:String,required:true,maxlength:500}},{timestamps:true});commentSchema.index({postId:1,createdAt:-1,_id:-1});
@@ -24,3 +24,7 @@ directActivitySchema.index({conversationId:1,userId:1,sessionKey:1},{unique:true
 directActivitySchema.index({expiresAt:1},{expireAfterSeconds:0});
 directActivitySchema.index({conversationId:1,userId:1,expiresAt:1});
 export const DirectReceipt=mongoose.model('DirectReceipt',directReceiptSchema),DirectActivity=mongoose.model('DirectActivity',directActivitySchema);
+
+const videoAssetSchema=new Schema({ownerId:ref,duration:{type:Number,required:true},size:{type:Number,required:true},width:{type:Number,required:true},height:{type:Number,required:true}},{timestamps:true});
+videoAssetSchema.index({ownerId:1});
+export const VideoAsset=mongoose.model('VideoAsset',videoAssetSchema);

@@ -1,0 +1,13 @@
+Phase 7 verification
+Combined Node test suite with RUN_VIDEO_TESTS=1: 79/79 passed.
+Previous tests: 58; new validation tests: 19; real FFmpeg tests: 2.
+Runtime: Node v22.16.0; FFmpeg 7.1.5 with libx264 and AAC.
+Synthetic 360x640, 24 fps, two-second MP4 with audio transcoded to H.264 30 fps and nonempty JPEG poster. Malformed input rejected.
+Tested helper/test file Git blob hashes:
+video-policy.mjs da46adbde49b7c88cd8f04b619c5739a0c58f5bc
+video-transcode.mjs 53cacb3d462dbb3790e1723c56415e18afab2d5f
+video-policy.test.mjs f180c387b91dedcb414ddecb88d67e0534727f16
+video-transcode.test.mjs f618a9976e804cefb95f5e051336b82b388f4bc4
+npm registry connectivity check: EAI_AGAIN registry.npmjs.org.
+Full TypeScript build, HTTP upload/Range streaming, live MongoDB, browser, security and load integration: not run.
+Integration smoke checklist: upload valid MP4/WebM; reject invalid/oversize/too-long files; missing FFmpeg and busy slots produce errors; create reel and edit caption/visibility; likes/comments/bookmarks/reporting work; unauthorized/nonfollower/blocked account cannot fetch video or poster; invalid asset ownership denied; range seek works; removed post returns unavailable; verify offscreen playback pause and retry behavior.

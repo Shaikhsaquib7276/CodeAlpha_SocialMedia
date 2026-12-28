@@ -110,3 +110,16 @@ All endpoints require a valid session, conversation membership (except clearing 
 | DELETE | /conversations/:id/activity | {clientId:UUID}; clear own heartbeat, even when conversation becomes inaccessible |
 
 Image uploads remain validated and compressed by the existing media router. Deleted messages cannot be edited or used to access an attachment. Same message client ID with different content returns 409. The read receipt advances only, and is never automatically sent by a direct thread fetch.
+
+## Phase 7 — Video posts and reels
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | /videos | Authenticated raw MP4 or WebM upload, CSRF header, max 30 MB; returns id, duration, width, height and size |
+| POST | /posts | Existing post payload accepts optional videoId instead of mediaIds; asset must belong to caller |
+| PATCH | /posts/:id | Caption/visibility edit preserves video reference |
+| GET | /feed?mode=reels&cursor=... | Chronological video-only feed; existing visibility checks and pagination |
+| GET | /posts/:id/video | Private H.264 MP4, supports byte ranges, no-store |
+| GET | /posts/:id/video/poster | Private JPEG thumbnail, no-store |
+
+Post objects include hasVideo. The video reference is not a public asset URL. Video and poster routes enforce the same visiblePost policy as existing images. All existing post engagement and report endpoints apply. Upload returns 422 for invalid media, 503 if processing unavailable/busy, 413 for oversized bodies and 429 for quota/rate limits.

@@ -1,5 +1,5 @@
 export type User={id:string;username:string;displayName:string;bio:string;privateAccount:boolean;emailVerified?:boolean;role?:'user'|'moderator'|'admin';hasAvatar?:boolean;hasCover?:boolean;photoVersion?:string;followStatus?:'none'|'pending'|'accepted';followers?:number;following?:number};
-export type Post={id:string;author:User;text:string;mediaIds?:string[];hashtags?:string[];visibility:'public'|'followers'|'only-me';createdAt:string;likes:number;comments:number;liked:boolean;saved:boolean};
+export type Post={id:string;author:User;text:string;mediaIds?:string[];hasVideo?:boolean;hashtags?:string[];visibility:'public'|'followers'|'only-me';createdAt:string;likes:number;comments:number;liked:boolean;saved:boolean};
 export type Comment={id:string;author:User;text:string;createdAt:string};
 export type Page<T>={items:T[];nextCursor:string|null};
 export type Session={user:User|null;csrf:string};

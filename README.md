@@ -131,3 +131,32 @@ The previous 22 dependency-free tests passed in the local Phase 4 source; 18 new
 No new external credentials or services are needed. This increment covers one-to-one messaging; group attachments, group administration, video/reels, Cloudinary, voice/video calls, global presence, and personalized ranking are still pending. Direct receipts already shared cannot be recalled. Activity may remain visible for at most its short TTL after a tab closes, a connection fails or a session is revoked; block and active-account checks still apply on each request. Local storage requires a persistent disk and media cleanup/backups. The combined dependency-free Node policy suite passed 58/58 (22 earlier tests, 18 moderation tests, 18 direct-message tests). The Phase 5 and 6 policy and test files were fetched from the candidate commit, reproduced locally and verified against their Git blob hashes. Full TypeScript compilation, database/API/browser integration and multi-device/concurrency testing remain unverified: npm registry DNS fails in this environment.
 
 Run `npm install`, `npm test`, `npm run build`, and `npm run dev` after configuring `server/.env`. For an integration smoke test use two regular accounts in separate browser profiles, then a third non-member account. Exercise image-only/text+image messages, retries, edit/remove, explicit receipt sharing, opt-in activity expiry, logout and blocking. Verify that the third account cannot access attachment URLs or activity. See docs/PHASE6-TEST-RESULTS.txt for test scope.
+
+## Phase 7 — Short videos and reels (v0.7.0)
+
+- Upload one MP4/WebM short video (up to 30 MB and 60 seconds) and publish with a caption and existing post visibility. Video is validated with FFprobe, transcoded to H.264/MP4 with AAC audio if present, up to 720×1280 at 30 fps, and given a JPEG poster. The process uses fixed arguments, bounded allocation, timeouts, two upload/transcode slots per process and a per-account upload rate limit.
+- Reels is a chronological video-only feed. Video posts also appear in regular feeds, profiles, search and bookmarks. They reuse existing post likes, comments, report/moderation, ownership, captions, hashtags and share-link APIs. The existing edit action can change caption and visibility; replacing a video requires a new post.
+- Native video controls, poster, manual playback, and offscreen/hidden-tab pause. Video and poster endpoints check current post visibility and asset ownership on every request; Express supports byte ranges for seeking. No public media URL.
+- Video assets use local protected storage under MEDIA_DIR/videos. A development quota of 30 assets per user applies. A failed upload attempts to clean temp/output files; process crashes and abandoned successful uploads still need an operator cleanup policy.
+
+### Video setup
+
+Install a maintained FFmpeg build with ffprobe, libx264 and AAC support on your host. Add the binaries to PATH, or configure FFMPEG_PATH and FFPROBE_PATH in server/.env. No extra npm dependencies are needed. Existing text and image features still work without FFmpeg; video uploads fail with a clear service error if binaries are missing.
+
+Run npm install, npm test, npm run build and npm run dev as usual. Open Reels → Create reel.
+
+To exercise the real transcoder tests with Node (FFmpeg installed), in PowerShell:
+
+```powershell
+$env:RUN_VIDEO_TESTS="1"
+npm test
+Remove-Item Env:RUN_VIDEO_TESTS
+```
+
+Bash: RUN_VIDEO_TESTS=1 npm test. The two process tests are skipped by default when this flag is absent.
+
+### Limits before production
+
+This is a bounded synchronous local video-processing implementation for a small development deployment, not an isolated production media worker. Before exposing uploads publicly, use a separately isolated low-privilege worker, hard CPU/memory/disk limits, a maintained FFmpeg build, abuse scanning, storage quotas, queue, cleanup and operational monitoring. Hosting request timeouts may require asynchronous processing. Long or variable-duration inputs without usable metadata are rejected. The 60-second limit permits tiny container rounding in the output. Cloudinary/private cloud migration, adaptive bitrate streaming, personalized ranking, audio/video calls, and advanced group tools remain pending. No paid services are configured. Persist and back up media alongside MongoDB. Deleted posts lose authorized video access, but source assets/backups aren't immediately erased.
+
+Tests: 79/79 dependency-free Node tests passed with RUN_VIDEO_TESTS=1, including a real synthetic FFmpeg transcode and malformed-video rejection. Full npm install/build, browser, upload API and live MongoDB integration could not be run because registry DNS remains unavailable.
