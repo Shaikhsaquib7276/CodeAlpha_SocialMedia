@@ -92,3 +92,21 @@ All group reads/writes enforce membership and current block/status restrictions 
 | PATCH | /moderation/reports/:id | `{action:"dismiss" or "remove-post" or "suspend-user",note}`; suspend requires admin |
 
 Staff changes are made by an authorized operator using the CLI, not an API. Processing claims can be retried by the original actor with the same action. Review notes and actor IDs persist in the report. No private conversations are exposed.
+
+## Phase 6 — direct messaging
+
+All endpoints require a valid session, conversation membership (except clearing one's own activity), active participants and no block. CSRF is required for mutations.
+
+| Method | Endpoint | Body / purpose |
+|---|---|---|
+| GET | /conversations/:id/messages?before=... | Existing paginated results plus hasImage, deleted, edited, read and ownLastReadId |
+| POST | /conversations/:id/messages | {clientId:UUID,text?:string,imageId?:ObjectId}; text or owned image required; upload via POST /media first |
+| GET | /conversations/:id/messages/:messageId/image | Message-bound private WebP, no-store |
+| PATCH | /conversations/:id/messages/:messageId | {text}; sender only |
+| DELETE | /conversations/:id/messages/:messageId | Sender only; clears content and keeps tombstone |
+| PUT | /conversations/:id/read | {messageId}; explicitly share read progress through other participant's visible message |
+| GET | /conversations/:id/activity | {active,typing}; other participant's unexpired shared activity only |
+| PUT | /conversations/:id/activity | {clientId:UUID,typing:boolean}; session-scoped 16-second heartbeat |
+| DELETE | /conversations/:id/activity | {clientId:UUID}; clear own heartbeat, even when conversation becomes inaccessible |
+
+Image uploads remain validated and compressed by the existing media router. Deleted messages cannot be edited or used to access an attachment. Same message client ID with different content returns 409. The read receipt advances only, and is never automatically sent by a direct thread fetch.

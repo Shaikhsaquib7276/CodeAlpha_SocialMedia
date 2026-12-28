@@ -1,0 +1,6 @@
+Phase 6 verification
+Combined dependency-free Node suite: 58/58 passed (22 Phase 2–4, 18 Phase 5, 18 Phase 6).
+Phase 5/6 policy and test files were fetched from the candidate Git commit, copied locally and matched all four Git blob hashes. Executed node --test test/*.test.mjs with Node v22.16.0. No failures, skips or cancellations.
+npm registry connectivity check: EAI_AGAIN registry.npmjs.org.
+Full TypeScript compile/build, MongoDB integration, live Socket.IO, browser and security integration: not run.
+Manual integration cases: two users send text/image-only/mixed messages; retry same client ID; reject changed payload; third account cannot access chat or image; block and suspend participant; verify deleted message image URL returns unavailable; edit/remove only own message; verify read marker not sent by GET and cannot decrease; verify activity defaults off, expires and never exposes draft text; test visibility changes and multiple tabs.

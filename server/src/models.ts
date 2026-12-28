@@ -13,6 +13,14 @@ export const User=mongoose.model('User',userSchema), Post=mongoose.model('Post',
 
 const mediaSchema=new Schema({ownerId:ref,alt:{type:String,default:''},size:{type:Number,required:true}},{timestamps:true});mediaSchema.index({ownerId:1});
 const conversationSchema=new Schema({members:{type:[Schema.Types.ObjectId],required:true},directKey:{type:String,required:true,unique:true}},{timestamps:true});conversationSchema.index({members:1,_id:-1});
-const messageSchema=new Schema({conversationId:ref,senderId:ref,clientId:{type:String,required:true},text:{type:String,required:true,maxlength:2000}},{timestamps:true});messageSchema.index({conversationId:1,_id:-1});messageSchema.index({conversationId:1,senderId:1,clientId:1},{unique:true});
+const messageSchema=new Schema({conversationId:ref,senderId:ref,clientId:{type:String,required:true},text:{type:String,default:'',maxlength:2000},imageId:Schema.Types.ObjectId,editedAt:Date,deletedAt:Date},{timestamps:true});messageSchema.index({conversationId:1,_id:-1});messageSchema.index({conversationId:1,senderId:1,clientId:1},{unique:true});
 const notificationSchema=new Schema({recipientId:ref,actorId:ref,kind:{type:String,enum:['like','comment','follow','mention'],required:true},postId:Schema.Types.ObjectId,key:{type:String,required:true,unique:true},read:{type:Boolean,default:false}},{timestamps:true});notificationSchema.index({recipientId:1,_id:-1});
 export const Media=mongoose.model('Media',mediaSchema),Conversation=mongoose.model('Conversation',conversationSchema),Message=mongoose.model('Message',messageSchema),Notification=mongoose.model('Notification',notificationSchema);
+
+const directReceiptSchema=new Schema({conversationId:ref,userId:ref,lastReadId:ref},{timestamps:true});
+directReceiptSchema.index({conversationId:1,userId:1},{unique:true});
+const directActivitySchema=new Schema({conversationId:ref,userId:ref,sessionKey:{type:String,required:true,select:false},expiresAt:{type:Date,required:true},typingUntil:{type:Date,required:true}},{timestamps:true});
+directActivitySchema.index({conversationId:1,userId:1,sessionKey:1},{unique:true});
+directActivitySchema.index({expiresAt:1},{expireAfterSeconds:0});
+directActivitySchema.index({conversationId:1,userId:1,expiresAt:1});
+export const DirectReceipt=mongoose.model('DirectReceipt',directReceiptSchema),DirectActivity=mongoose.model('DirectActivity',directActivitySchema);
