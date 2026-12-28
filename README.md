@@ -1,0 +1,90 @@
+# ConnectLoop — Phase 3: media, discovery, recovery and messaging (v0.3.0)
+
+React + TypeScript + Vite, Express + TypeScript, MongoDB/Mongoose. The approved green design is reused from Phase 1. The application contains no pretend API or local fake-auth fallback. The design reference in `docs/` is a separate prototype, not the application.
+
+## What is included
+- npm workspaces; same-origin development proxy; production static frontend serving; MongoDB local Docker option; environment validation.
+- Registration, login, logout, Mongo-backed sessions, bcrypt password hashes, CSRF checks, basic rate limits and security headers.
+- Editable profiles, private accounts, follow/unfollow, approve/reject follow requests, block/unblock, people search.
+- Text post creation, editing, removal, public/followers/only-me visibility; chronological Discover and Following feeds, bookmarks, likes and comments; cursor pagination.
+- Responsive navigation, dark/light theme, loading and error states. Actual API calls; no fake statistics.
+
+## Phase 3 additions
+- Up to four JPEG/PNG/WebP images per post, validated and re-encoded by Sharp; 8 MB per original image; metadata removed by default; authenticated media delivery checks the post and owner on each request. Files are stored on private local disk, not Cloudinary.
+- Post search with MongoDB text index, normalized hashtags and post details. New post mentions notify eligible users. Old posts receive hashtags when edited (no automatic backfill).
+- SMTP verification on request and password recovery. Hashed, expiring, one-use tokens; password resets revoke prior sessions via a session version. Verification is not required for local registration.
+- Notifications for new likes, comments, follows and new-post mentions, with read state and visibility checks.
+- Direct text conversations, persistent messages, conversation membership checks, blocked-account restrictions, cursor pagination and duplicate-send protection. Socket.IO transmits authenticated refresh signals only; REST retrieves content. Polling fallback when disconnected.
+
+**Status:** source implementation; 13 dependency-free tests passed. Dependency installation, full TypeScript type-check, build, real email, media processing, Socket.IO and database integration have NOT been verified. Do not publish this as a production service. npm DNS resolution failed in the development environment.
+
+## Local setup (Windows / VS Code)
+1. Install Node.js 22+ and npm, and MongoDB Community Server or Docker Desktop. Alternatively use a dedicated development MongoDB Atlas cluster. Do not use a live production database.
+2. Open this folder in VS Code. In the terminal:
+
+```powershell
+npm install
+Copy-Item server/.env.example server/.env
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+3. Open `server/.env`, replace `SESSION_SECRET` with that generated value. Set `MONGODB_URI` to your local instance or Atlas connection string. Atlas credentials must stay in `.env`. Configure network access appropriately, not an unrestricted public allowlist. `NODE_ENV=development` for local use.
+4. If using Docker for local MongoDB:
+
+```powershell
+docker compose up -d mongo
+```
+
+If using Atlas or an already running local MongoDB, skip Docker.
+
+5. Add the following to an existing `server/.env` (keep the existing secret and database connection):
+
+```env
+APP_ORIGIN=http://127.0.0.1:5173
+MEDIA_DIR=./data/media
+# SMTP_URL=smtps://USER:PASSWORD@SMTP_HOST:465
+# MAIL_FROM=ConnectLoop <no-reply@example.com>
+```
+
+Set real SMTP credentials and a permitted sender to enable verification and recovery. Percent-encode reserved characters in SMTP URL credentials. Use the exact browser origin, without a trailing slash. The media directory must be writable and outside the public web root. Back up MongoDB and media files together. Keep the local disk implementation for development only; it is not appropriate for ephemeral or multiple-instance hosting.
+
+6. Start the app:
+
+```powershell
+npm run dev
+```
+
+Open http://127.0.0.1:5173. The API runs on port 4000, proxied through Vite. Register a new account; create a second account in a separate browser profile or incognito window to test follows and privacy. `/api/health` is available via the same proxy. Keep both processes running.
+
+## Optional development data
+No seed data is needed; registration is open for local testing. For three fictional accounts and posts, add `ALLOW_DEV_SEED=yes` and `DEMO_PASSWORD=<your 12–72 byte password>` to `server/.env` on an isolated development database, then run `npm run seed`. Example login email `maya_creates@example.invalid`. Existing account passwords are not overwritten. Remove seed flags when done. Never seed a production database.
+
+## Tests and production build
+
+```powershell
+npm test
+npm run build
+```
+
+For a private staging smoke test (not public launch), configure a staging Mongo database and HTTPS reverse proxy, set `NODE_ENV=production` and a strong unique `SESSION_SECRET`, and use `TRUST_PROXY=1` only when exactly one trusted reverse proxy is in front of the service. Run `npm start` after building. Production cookies require HTTPS. No production hosting was configured. APP_ORIGIN must be the exact HTTPS site origin in staging; the reverse proxy must support Socket.IO upgrades and long polling. Keep the app and API on one origin; don't split the domains without reviewing cookie, CORS and CSRF configuration.
+
+After installing dependencies, retain the generated `package-lock.json` and commit it; it could not be produced here. Run `npm audit` and review results before release. The dependency ranges are proposed compatible versions, not a verified lockfile.
+
+## API reference
+See `docs/API.md` and `docs/PHASE1-ARCHITECTURE.md`. The latter describes the intended full platform rather than the subset implemented here.
+
+## Manual integration smoke test (not executed here)
+1. Run npm install, npm test and npm run build; review npm audit and fix problems before deployment.
+2. Create two accounts in separate browser profiles. Publish image-only and text/image posts. Copy the protected media URL into a third unauthenticated browser and expect 401; block the other user and expect 404 from their authenticated session.
+3. Search a new post by text and hashtag; mention a username in an accessible post and confirm notification visibility. Test an only-me post mentioning another account and expect no notification for that account.
+4. Follow, like and comment from the second account; open notifications and mark read. Delete the referenced post and confirm it is no longer accessible via notifications.
+5. Start a direct conversation from a user profile, send text from each account, refresh both browsers, disconnect and reconnect; verify messages persist and the polling fallback works. Try accessing the conversation from a third account and expect 404. Block the sender and confirm messaging is denied.
+6. With SMTP configured, request verification, confirm the link, then request password reset. Reuse the reset link and expect 400. Confirm previous authenticated sessions are denied after reset and login with the new password works. Check delivery and token expiry.
+
+## Known limitations / next development
+- Full dependency install, type check, integration, socket, accessibility, security and browser tests still required. No dependency lockfile until npm install succeeds.
+- Cloudinary/S3 integration, video uploads, media cleanup, concurrent quota enforcement, custom image alt-text UI, image carousel viewer, profile/cover photo uploads remain pending. Disk files may remain after failed publishing, deleted posts and upload abandonment.
+- Group chats, attachments, typing indicators, delivery/read receipts, presence, last-seen, messaging privacy preferences, message requests, edit/delete messages, durable notifications/outbox and distributed sockets are pending. Current notifications are best-effort; retries after an unlike/unfollow do not create a new notification for the same actor and target.
+- Stories, reels, calling, creator analytics, reports, moderation and admin UI remain planned. Account export/deletion, OAuth, automatic verification, legal policies, distributed rate limits, full audit logs and tested backup/restore remain pending.
+- Privacy changes and concurrent operations are not transactional across collections; test race conditions. Feeds still materialize eligible author IDs, notification lists use per-item authorization checks, and search uses basic text matching. No load or performance tests. Existing notification and message caches are not immediately invalidated on all remote account/privacy changes; API access is rechecked on requests. Email timing and duplicate registration enumeration require further hardening.
+- No GitHub repository supplied. No paid services enabled. Delivered as local source only.
