@@ -94,3 +94,26 @@ See `docs/API.md` and `docs/PHASE1-ARCHITECTURE.md`. The latter describes the in
 - Stories, reels, calling, creator analytics, reports, moderation and admin UI remain planned. Account export/deletion, OAuth, automatic verification, legal policies, distributed rate limits, full audit logs and tested backup/restore remain pending.
 - Privacy changes and concurrent operations are not transactional across collections; test race conditions. Feeds still materialize eligible author IDs, notification lists use per-item authorization checks, and search uses basic text matching. No load or performance tests. Existing notification and message caches are not immediately invalidated on all remote account/privacy changes; API access is rechecked on requests. Email timing and duplicate registration enumeration require further hardening.
 - No GitHub repository supplied. No paid services enabled. Delivered as local source only.
+
+## Phase 5 — Profile media and trust & safety (v0.5.0)
+
+- Profile and cover images use the existing validated private WebP image store. Owners attach or remove their own uploaded images; private account and block rules are enforced on every image request.
+- Users can report posts they can view or active accounts. One report per reporter/target, rate limited. Staff can review the report reason and reporter-supplied details; only currently public posts expose text in the moderation queue. No private chat access is added.
+- Moderators can dismiss reports or remove public posts. Administrators can also suspend regular accounts, revoking their session version. The report stores the actor, decision, note and resolution time. A claim prevents competing decisions; retry the same action if a processing report was interrupted. Failed reports can be dismissed. This is an initial, non-transactional workflow for the existing standalone MongoDB setup, not a complete audited production moderation system.
+- Staff dashboard counts are computed from MongoDB. No hardcoded metrics, default admin or public role-escalation endpoint.
+
+### Staff setup
+
+Register an account normally, then run the role command only on an authorized database. From the repository root in PowerShell:
+
+```powershell
+$env:ALLOW_STAFF_CHANGE="yes"
+npm run staff -- YOUR_USERNAME admin
+Remove-Item Env:ALLOW_STAFF_CHANGE
+```
+
+For Bash: `ALLOW_STAFF_CHANGE=yes npm run staff -- YOUR_USERNAME admin`. Replace `admin` with `moderator` or `user` as appropriate. Sign in again after changing roles. The Moderation navigation entry is visible only to staff; server-side role checks are independent of that UI.
+
+### Verification and limitations
+
+The previous 22 dependency-free tests passed in the local Phase 4 source; 18 new pure policy checks passed in the source-generation runtime. The new Node test file covers these same policy rules and is included for local execution. npm registry DNS resolution is unavailable here, so dependency install, TypeScript build, MongoDB integration and browser tests for this increment were not run. Cloudinary, video uploads/reels, typing indicators, presence, chat attachments, WebRTC, appeals and comprehensive moderation auditing remain pending. Private report review with appropriate audited escalation is not included. Local media requires persistent disk and backup; orphan cleanup remains pending.

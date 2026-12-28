@@ -1,6 +1,7 @@
 import express from 'express';
 import {createServer} from 'node:http';
 import {phase4,initPhase4} from './phase4.js';
+import {phase5,initPhase5} from './phase5.js';
 import {attachRealtime} from './realtime.js';
 import {mediaRouter} from './media.js';
 import {messageRouter} from './messages.js';
@@ -25,8 +26,8 @@ app.get('/api/health',(_req,res)=>res.status(mongoose.connection.readyState===1?
 app.use('/api',rateLimit({windowMs:60_000,limit:180,standardHeaders:true,legacyHeaders:false,message:{error:'Too many requests.'}}),express.json({limit:'32kb'}));
 const store=MongoStore.create({mongoUrl:config.MONGODB_URI,ttl:7*86400});
 const sessionMiddleware=session({name:'cl.sid',secret:config.SESSION_SECRET,store,resave:false,saveUninitialized:false,cookie:{httpOnly:true,secure:production,sameSite:'lax',maxAge:7*86400*1000,path:'/'}});app.use('/api',sessionMiddleware,(req,res,next)=>{res.set('Cache-Control','no-store');next()},csrf);
-app.use('/api/v1/auth',authRouter);app.use('/api/v1',mediaRouter,messageRouter,notificationRouter,phase4,social);app.use('/api',(_req,res)=>res.status(404).json({error:'API not found.'}));
+app.use('/api/v1/auth',authRouter);app.use('/api/v1',mediaRouter,messageRouter,notificationRouter,phase5,phase4,social);app.use('/api',(_req,res)=>res.status(404).json({error:'API not found.'}));
 if(production){const root=fileURLToPath(new URL('../../client/dist/',import.meta.url));app.use(express.static(root));app.get('*',(_req,res)=>res.sendFile(path.join(root,'index.html')))}
 const errors:ErrorRequestHandler=(err,_req,res,_next)=>{if(err instanceof HttpError){res.status(err.status).json({error:err.message});return}if(err instanceof z.ZodError){res.status(400).json({error:err.issues[0]?.message??'Invalid input.'});return}if(err.code===11000){res.status(409).json({error:'Account or record already exists.'});return}if(err.status===400||err.status===413){res.status(err.status).json({error:'Invalid request body.'});return}console.error('Request failed:',err.name);res.status(500).json({error:'Something went wrong.'})};app.use(errors);
-await mongoose.connect(config.MONGODB_URI,{serverSelectionTimeoutMS:10000});await Promise.all(Object.values(models).map(model=>model.init()));await initPhase4();const server=createServer(app);const io=attachRealtime(server,sessionMiddleware,store);server.listen(config.PORT,()=>console.log(`ConnectLoop API listening on ${config.PORT}`));
+await mongoose.connect(config.MONGODB_URI,{serverSelectionTimeoutMS:10000});await Promise.all(Object.values(models).map(model=>model.init()));await initPhase4();await initPhase5();const server=createServer(app);const io=attachRealtime(server,sessionMiddleware,store);server.listen(config.PORT,()=>console.log(`ConnectLoop API listening on ${config.PORT}`));
 let closing=false;async function stop(){if(closing)return;closing=true;io.disconnectSockets(true);server.close(async()=>{await Promise.allSettled([mongoose.disconnect(),store.close()]);process.exit(0)});setTimeout(()=>process.exit(1),10000).unref()}process.on('SIGTERM',stop);process.on('SIGINT',stop);

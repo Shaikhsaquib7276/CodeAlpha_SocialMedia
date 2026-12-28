@@ -1,0 +1,5 @@
+Phase 5 verification
+Existing Phase 4 Node unit tests: 22/22 passed (local npm test; dependency-free).
+New pure policy cases: 18/18 passed in source-generation JavaScript runtime. The corresponding Node test file is included; the merged Node suite has not been executed locally.
+Full npm installation/build blocked by EAI_AGAIN registry.npmjs.org.
+MongoDB integration, browser, image upload, staff workflow and concurrency tests: not run.

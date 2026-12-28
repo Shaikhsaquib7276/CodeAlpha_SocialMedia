@@ -79,3 +79,16 @@ Socket.IO connects at /socket.io with `auth: {csrf}` and the same session cookie
 | DELETE | /groups/:id/membership | leave group |
 
 All group reads/writes enforce membership and current block/status restrictions except leaving, which always permits a current member to exit.
+
+## Phase 5 APIs (authenticated, CSRF on mutations)
+
+| Method | Endpoint | Description |
+|---|---|---|
+| PUT | /profile-media | `{slot:"avatar" or "cover",mediaId:ObjectId or null}`; attach owned image or remove |
+| GET | /users/:id/profile-media/:slot | Access-controlled WebP image; private/no-store |
+| POST | /reports | `{targetType:"user" or "post",targetId,reason,details?}`; duplicate returns 409 |
+| GET | /moderation/summary | Moderator/admin aggregate database metrics |
+| GET | /moderation/reports?status=pending&before=... | Staff queue, 30 per page; public text only |
+| PATCH | /moderation/reports/:id | `{action:"dismiss" or "remove-post" or "suspend-user",note}`; suspend requires admin |
+
+Staff changes are made by an authorized operator using the CLI, not an API. Processing claims can be retried by the original actor with the same action. Review notes and actor IDs persist in the report. No private conversations are exposed.
