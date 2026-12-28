@@ -1,4 +1,4 @@
-# ConnectLoop — Phase 3: media, discovery, recovery and messaging (v0.3.0)
+# ConnectLoop — Phase 4: stories and group conversations (v0.4.0)
 
 React + TypeScript + Vite, Express + TypeScript, MongoDB/Mongoose. The approved green design is reused from Phase 1. The application contains no pretend API or local fake-auth fallback. The design reference in `docs/` is a separate prototype, not the application.
 
@@ -16,7 +16,13 @@ React + TypeScript + Vite, Express + TypeScript, MongoDB/Mongoose. The approved 
 - Notifications for new likes, comments, follows and new-post mentions, with read state and visibility checks.
 - Direct text conversations, persistent messages, conversation membership checks, blocked-account restrictions, cursor pagination and duplicate-send protection. Socket.IO transmits authenticated refresh signals only; REST retrieves content. Polling fallback when disconnected.
 
-**Status:** source implementation; 13 dependency-free tests passed. Dependency installation, full TypeScript type-check, build, real email, media processing, Socket.IO and database integration have NOT been verified. Do not publish this as a production service. npm DNS resolution failed in the development environment.
+## Phase 4 additions
+- Text and image stories with server-enforced 24-hour expiry, optional highlights, per-story audience, protected media, unique viewer tracking, owner-only viewer listing and deletion. Expired non-highlight stories remain stored until cleaned up; no background cleanup worker is included.
+- Groups of 3–12 accounts at creation; invitees must mutually follow the creator. Group membership is checked for every request, and blocked/suspended member combinations deny access. Members can leave; no adding members after creation, invitation acceptance or group admin tools yet.
+- Persistent group messages, duplicate-send protection, cursor history and read-watermark counts. Socket.IO refresh signals with polling fallback. Receipts represent opened conversation history, not independently verified human reading. Receipt privacy toggles, delivery receipts, typing and presence are pending.
+- Responsive Stories and Groups screens using the existing design. Media remains private local storage; Cloudinary, profile/cover photos, reels, video, calls, moderation and production hardening remain pending.
+
+**Status:** source implementation; 22 dependency-free tests passed (including 9 new Phase 4 policy tests). Dependency installation, full TypeScript type-check, build, real email, media processing, Socket.IO and database integration have NOT been verified. Do not publish this as a production service. npm DNS resolution failed in the development environment.
 
 ## Local setup (Windows / VS Code)
 1. Install Node.js 22+ and npm, and MongoDB Community Server or Docker Desktop. Alternatively use a dedicated development MongoDB Atlas cluster. Do not use a live production database.

@@ -1,0 +1,145 @@
+TAP version 13
+# Subtest: hashtags normalize, deduplicate and ignore embedded words
+ok 1 - hashtags normalize, deduplicate and ignore embedded words
+  ---
+  duration_ms: 2.297637
+  type: 'test'
+  ...
+# Subtest: hashtags are bounded to 20 distinct values
+ok 2 - hashtags are bounded to 20 distinct values
+  ---
+  duration_ms: 2.176698
+  type: 'test'
+  ...
+# Subtest: oversized hashtag is not truncated into a valid tag
+ok 3 - oversized hashtag is not truncated into a valid tag
+  ---
+  duration_ms: 0.263875
+  type: 'test'
+  ...
+# Subtest: mentions normalize and ignore email addresses
+ok 4 - mentions normalize and ignore email addresses
+  ---
+  duration_ms: 1.335193
+  type: 'test'
+  ...
+# Subtest: direct conversation identifiers independent of participant order
+ok 5 - direct conversation identifiers independent of participant order
+  ---
+  duration_ms: 0.462166
+  type: 'test'
+  ...
+# Subtest: cannot create a direct conversation with yourself
+ok 6 - cannot create a direct conversation with yourself
+  ---
+  duration_ms: 0.273969
+  type: 'test'
+  ...
+# Subtest: only active members without a block can message
+ok 7 - only active members without a block can message
+  ---
+  duration_ms: 0.131343
+  type: 'test'
+  ...
+# Subtest: active story visible
+ok 8 - active story visible
+  ---
+  duration_ms: 5.026773
+  type: 'test'
+  ...
+# Subtest: expired story hidden
+ok 9 - expired story hidden
+  ---
+  duration_ms: 0.475446
+  type: 'test'
+  ...
+# Subtest: highlight persists
+ok 10 - highlight persists
+  ---
+  duration_ms: 0.320584
+  type: 'test'
+  ...
+# Subtest: highlight obeys private account
+ok 11 - highlight obeys private account
+  ---
+  duration_ms: 0.294963
+  type: 'test'
+  ...
+# Subtest: blocked viewer denied
+ok 12 - blocked viewer denied
+  ---
+  duration_ms: 0.417438
+  type: 'test'
+  ...
+# Subtest: group member allowed
+ok 13 - group member allowed
+  ---
+  duration_ms: 0.591663
+  type: 'test'
+  ...
+# Subtest: outsider denied
+ok 14 - outsider denied
+  ---
+  duration_ms: 0.42228
+  type: 'test'
+  ...
+# Subtest: suspended member disables group
+ok 15 - suspended member disables group
+  ---
+  duration_ms: 0.248882
+  type: 'test'
+  ...
+# Subtest: blocked members disable group
+ok 16 - blocked members disable group
+  ---
+  duration_ms: 0.653817
+  type: 'test'
+  ...
+# Subtest: public content visible
+ok 17 - public content visible
+  ---
+  duration_ms: 0.775845
+  type: 'test'
+  ...
+# Subtest: private account requires approved follow
+ok 18 - private account requires approved follow
+  ---
+  duration_ms: 0.771973
+  type: 'test'
+  ...
+# Subtest: followers-only content restricted
+ok 19 - followers-only content restricted
+  ---
+  duration_ms: 2.564811
+  type: 'test'
+  ...
+# Subtest: only me content restricted
+ok 20 - only me content restricted
+  ---
+  duration_ms: 0.260253
+  type: 'test'
+  ...
+# Subtest: blocks override follow
+ok 21 - blocks override follow
+  ---
+  duration_ms: 0.35034
+  type: 'test'
+  ...
+# Subtest: removed content inaccessible
+ok 22 - removed content inaccessible
+  ---
+  duration_ms: 0.201375
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 111.673577
+
+17 TS/TSX files: transpilation syntax checks, zero diagnostics.
+Full dependency install, type-check, build, database and browser tests blocked: npm registry DNS EAI_AGAIN.

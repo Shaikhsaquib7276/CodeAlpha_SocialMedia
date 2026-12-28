@@ -1,0 +1,50 @@
+TAP version 13
+# Subtest: public content visible
+ok 1 - public content visible
+  ---
+  duration_ms: 0.860345
+  type: 'test'
+  ...
+# Subtest: private account requires approved follow
+ok 2 - private account requires approved follow
+  ---
+  duration_ms: 0.247563
+  type: 'test'
+  ...
+# Subtest: followers-only content restricted
+ok 3 - followers-only content restricted
+  ---
+  duration_ms: 0.13908
+  type: 'test'
+  ...
+# Subtest: only me content restricted
+ok 4 - only me content restricted
+  ---
+  duration_ms: 0.178779
+  type: 'test'
+  ...
+# Subtest: blocks override follow
+ok 5 - blocks override follow
+  ---
+  duration_ms: 0.141623
+  type: 'test'
+  ...
+# Subtest: removed content inaccessible
+ok 6 - removed content inaccessible
+  ---
+  duration_ms: 0.194623
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 80.218991
+
+Global TypeScript transpileModule syntax/transpilation diagnostic check: 10 files, 0 errors; this does not resolve dependencies or type-check.
+Dependency install blocked by EAI_AGAIN registry.npmjs.org. No running MongoDB service available.
+Full TypeScript type-check, frontend build, API integration, browser responsiveness and deployment not executed.

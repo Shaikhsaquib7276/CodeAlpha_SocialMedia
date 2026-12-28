@@ -1,0 +1,99 @@
+
+> connectloop@0.3.0 test
+> npm run test -w server
+
+
+> test
+> node --test test/*.test.mjs
+
+TAP version 13
+# Subtest: hashtags normalize, deduplicate and ignore embedded words
+ok 1 - hashtags normalize, deduplicate and ignore embedded words
+  ---
+  duration_ms: 3.334806
+  type: 'test'
+  ...
+# Subtest: hashtags are bounded to 20 distinct values
+ok 2 - hashtags are bounded to 20 distinct values
+  ---
+  duration_ms: 2.640141
+  type: 'test'
+  ...
+# Subtest: oversized hashtag is not truncated into a valid tag
+ok 3 - oversized hashtag is not truncated into a valid tag
+  ---
+  duration_ms: 0.368506
+  type: 'test'
+  ...
+# Subtest: mentions normalize and ignore email addresses
+ok 4 - mentions normalize and ignore email addresses
+  ---
+  duration_ms: 1.031233
+  type: 'test'
+  ...
+# Subtest: direct conversation identifiers independent of participant order
+ok 5 - direct conversation identifiers independent of participant order
+  ---
+  duration_ms: 0.284019
+  type: 'test'
+  ...
+# Subtest: cannot create a direct conversation with yourself
+ok 6 - cannot create a direct conversation with yourself
+  ---
+  duration_ms: 0.386992
+  type: 'test'
+  ...
+# Subtest: only active members without a block can message
+ok 7 - only active members without a block can message
+  ---
+  duration_ms: 0.360552
+  type: 'test'
+  ...
+# Subtest: public content visible
+ok 8 - public content visible
+  ---
+  duration_ms: 1.835993
+  type: 'test'
+  ...
+# Subtest: private account requires approved follow
+ok 9 - private account requires approved follow
+  ---
+  duration_ms: 0.476528
+  type: 'test'
+  ...
+# Subtest: followers-only content restricted
+ok 10 - followers-only content restricted
+  ---
+  duration_ms: 2.705354
+  type: 'test'
+  ...
+# Subtest: only me content restricted
+ok 11 - only me content restricted
+  ---
+  duration_ms: 0.432597
+  type: 'test'
+  ...
+# Subtest: blocks override follow
+ok 12 - blocks override follow
+  ---
+  duration_ms: 0.352647
+  type: 'test'
+  ...
+# Subtest: removed content inaccessible
+ok 13 - removed content inaccessible
+  ---
+  duration_ms: 0.421816
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 173.440704
+16 distinct TS/TSX files parsed; 0 syntax diagnostics. Not a type check.
+
+Registry check: npm ping failed EAI_AGAIN registry.npmjs.org. No npm installation, full typecheck, build, live MongoDB, SMTP, Sharp, socket or browser integration tests performed.

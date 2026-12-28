@@ -1,0 +1,81 @@
+# Implemented API contract (draft)
+Base `/api/v1`. JSON requests and responses. All social endpoints require a valid session. First GET `/auth/session` to obtain a session CSRF token; include `X-CSRF-Token` for every mutation. Successful register/login rotates session and returns the new token. All client requests use same-origin cookies. Error shape `{ "error": "message" }`.
+
+| Method | Path | Input / output |
+|---|---|---|
+| GET | /auth/session | user or null, csrf |
+| POST | /auth/register | email, username, displayName, password; user + csrf |
+| POST | /auth/login | email, password; user + csrf |
+| POST | /auth/logout | 204 |
+| PATCH | /auth/profile | displayName, bio, privateAccount; user |
+| GET | /feed | mode=discover/following/saved; cursor; items, nextCursor |
+| POST | /posts | text, visibility (public/followers/only-me) |
+| PATCH | /posts/:id | text, visibility; owner only |
+| DELETE | /posts/:id | soft removal; owner only |
+| PUT/DELETE | /posts/:id/likes | idempotent add/remove |
+| PUT/DELETE | /posts/:id/bookmarks | private save/remove |
+| GET | /posts/:id/comments | optional before; paginated comments |
+| POST | /posts/:id/comments | text |
+| DELETE | /comments/:id | comment author or post owner |
+| GET | /users | q; up to 20 matching public profile summaries |
+| GET | /users/:id | profile summary, follow counts/status |
+| GET | /users/:id/posts | cursor; visibility-filtered page |
+| PUT/DELETE | /users/:id/follow | follow/request or unfollow/cancel |
+| GET | /follow-requests | pending incoming requests |
+| PATCH | /follow-requests/:id | accept: boolean |
+| PUT/DELETE | /users/:id/block | block/unblock |
+| GET | /blocks | blocked profiles |
+
+## Acceptance tests to run with a real database
+- Register two users; reject invalid input and duplicate email/username; log in/out and verify old session is unusable.
+- Reject every write with missing/wrong CSRF token; verify regenerated token works.
+- Create public, followers-only and only-me posts; verify second account sees only permitted content in feed and direct comment/like requests.
+- Turn account private; second user must request and be approved to see posts; block second user and verify visibility is revoked. Test both directions.
+- Verify duplicate likes and bookmarks are prevented, comments persist, non-owners cannot edit/remove posts, deleted posts disappear.
+- Verify cursor paging, user search, mobile layouts, keyboard navigation and refresh persistence. Test server restart with persistent sessions.
+
+## Phase 3 endpoints
+All mutation requests require X-CSRF-Token from GET /api/v1/auth/session, with same-origin session cookies. All routes below require authentication except forgot/reset/verification confirmation. Paths are relative to /api/v1.
+
+| Method | Path | Input / behavior |
+|---|---|---|
+| POST | /auth/forgot | JSON {email}; generic success for eligible accounts, 503 if SMTP not configured |
+| POST | /auth/reset | JSON {token,password}; one-use 30 minute token, revokes older sessions |
+| POST | /auth/verification/request | Sends a 24 hour verification link; SMTP required |
+| POST | /auth/verification/confirm | JSON {token}; confirms mailbox |
+| POST | /media | Raw JPEG/PNG/WebP bytes; optional X-Image-Alt ASCII header; returns {id} |
+| GET | /posts/:postId/media/:mediaId | Private WebP response after post authorization |
+| GET | /posts/:id | Single visible post |
+| POST/PATCH | /posts or /posts/:id | JSON {text,visibility,mediaIds?}; up to 4 owned media IDs; existing media retained if omitted on patch |
+| GET | /discover/posts?q=... | Text search; cursor optional |
+| GET | /discover/posts?tag=... | Normalized hashtag search; cursor optional |
+| GET | /notifications | Visible notifications; before cursor optional |
+| PATCH | /notifications/read-all | Mark caller's notifications read |
+| PATCH | /notifications/:id/read | Mark own notification read |
+| GET | /conversations | List available direct conversations; before cursor optional |
+| POST | /conversations | JSON {userId}; returns existing or new direct conversation {id} |
+| GET | /conversations/:id/messages | Member-only messages; before cursor optional |
+| POST | /conversations/:id/messages | JSON {clientId:UUID,text}; idempotent for sender/conversation/clientId |
+
+Socket.IO connects at /socket.io with `auth: {csrf}` and the same session cookie. The server accepts only the configured browser origin (or same-host no-origin requests with valid session and token). No client subscription events are supported. The server emits `refresh` with no message content; authenticated REST requests retrieve current state. See README for unverified integration scenarios and limitations.
+
+
+## Phase 4 — authenticated APIs (CSRF for writes)
+
+| Method | Path | Body / notes |
+|---|---|---|
+| GET | /stories | before cursor |
+| POST | /stories | text, optional owned mediaId, visibility |
+| GET | /stories/:id/media | protected WebP |
+| PUT | /stories/:id/view | record unique viewer |
+| GET | /stories/:id/viewers | owner only, before cursor |
+| PATCH | /stories/:id | highlight boolean |
+| DELETE | /stories/:id | owner only |
+| GET | /groups | before cursor |
+| POST | /groups | name, members array of 2–11 other account IDs (mutual follows) |
+| GET | /groups/:id/messages | before cursor |
+| POST | /groups/:id/messages | clientId UUID, text |
+| PUT | /groups/:id/read | messageId in same group |
+| DELETE | /groups/:id/membership | leave group |
+
+All group reads/writes enforce membership and current block/status restrictions except leaving, which always permits a current member to exit.

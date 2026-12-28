@@ -1,0 +1,1 @@
+16 distinct TS/TSX files parsed; 0 syntax diagnostics. Not a type check.
