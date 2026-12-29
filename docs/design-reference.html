@@ -1,28 +1,1671 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ConnectLoop — Design Prototype</title><style>
-:root{--bg:#f5f6f8;--surface:#fff;--ink:#19251f;--muted:#68756e;--line:#e5e9e6;--primary:#176b51;--accent:#dff3e8;--soft:#f0f5f2;--shadow:0 3px 14px #223b2d08;--danger:#b83f55;--radius:18px}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body.dark{--bg:#111a17;--surface:#1a2621;--ink:#e9f1eb;--muted:#a5b6ab;--line:#2c3a32;--primary:#79d8b1;--accent:#223f33;--soft:#202e27;--shadow:none;--danger:#ff8897}button,input,textarea{font:inherit}button{cursor:pointer;border:0;background:none;color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--primary);outline-offset:3px}button:hover{filter:brightness(.98)}svg.ico{width:21px;height:21px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}.layout{max-width:1510px;margin:auto;display:grid;grid-template-columns:238px minmax(0,660px) 312px;gap:26px;justify-content:center;padding:0 28px}.side{position:sticky;top:0;height:100dvh;padding:32px 10px 20px 0;display:flex;flex-direction:column;border-right:1px solid var(--line)}.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-1px;font-size:23px;white-space:nowrap;padding:0 10px}.logo{width:39px;height:39px;border-radius:13px;background:#176b51;display:grid;place-items:center;color:white;box-shadow:0 4px 10px #176b5129}.logo svg{width:27px;height:27px}.tagline{color:var(--muted);font-size:11px;margin:6px 0 33px 59px;letter-spacing:.1px}.navlabel{color:var(--muted);font-weight:700;font-size:10px;letter-spacing:1.5px;margin:12px 12px 8px}.nav{display:flex;flex-direction:column;gap:4px}.nav button{display:flex;align-items:center;gap:13px;padding:12px 13px;border-radius:11px;text-align:left;font-weight:550;color:var(--muted);min-height:45px}.nav button.active{color:var(--primary);background:var(--accent);font-weight:750}.nav button:hover{background:var(--soft)}.nav .count{margin-left:auto;background:var(--accent);color:var(--primary);font-size:10px;font-weight:800;padding:1px 7px;border-radius:12px}.primary{background:#176b51;color:#fff;border-radius:12px;padding:11px 17px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px}.primary:hover{background:#115b44}.create{margin:22px 5px 10px}.account{display:flex;align-items:center;gap:10px;margin-top:auto;padding:14px 4px;border-top:1px solid var(--line)}.account .identity{min-width:0;flex:1}.account strong,.person strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.small{color:var(--muted);font-size:12px}.avatar{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;letter-spacing:.3px;background:var(--av,#d5e9dc);color:#254a37;border:2px solid var(--surface)}.avatar.big{width:62px;height:62px;font-size:19px}.avatar.tiny{width:32px;height:32px;font-size:11px}.main{min-width:0;padding:28px 0 40px}.header{display:flex;align-items:center;justify-content:space-between;margin-bottom:21px;gap:12px}.header h1{font-size:28px;line-height:1.15;letter-spacing:-.9px;margin:0 0 5px;font-weight:790}.eyebrow{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--primary);font-weight:800;margin-bottom:6px}.header-actions{display:flex;gap:8px}.iconbtn{width:42px;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:grid;place-items:center;position:relative;flex:none}.dot{position:absolute;top:8px;right:8px;background:#d37954;width:7px;height:7px;border:1px solid var(--surface);border-radius:50%}.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:16px}.stories{padding:16px 17px 13px;overflow:hidden}.sectionhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}.sectionhead h2{font-size:14px;margin:0;letter-spacing:-.15px}.link{color:var(--primary);font-size:12px;font-weight:750;padding:4px}.storyrow{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 4px}.story{flex:none;width:66px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;font-size:11px;white-space:nowrap}.ring{border:2px solid #2c9471;border-radius:50%;padding:2px;position:relative}.ring.own{border:1px dashed #94a89c;padding:3px}.plus{position:absolute;bottom:0;right:0;width:22px;height:22px;border-radius:50%;background:#176b51;color:#fff;display:grid;place-items:center;border:2px solid var(--surface);font-size:15px}.composer{padding:15px 17px}.composehead{display:flex;align-items:center;gap:10px}.placeholder{flex:1;min-height:45px;border-radius:12px;background:var(--soft);text-align:left;padding:10px 13px;color:var(--muted);border:1px solid var(--line)}.composeactions{margin-top:13px;padding-top:11px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:4px}.composeactions button:not(.primary){display:flex;align-items:center;gap:7px;color:var(--muted);font-weight:600;padding:6px 4px;font-size:12px}.composeactions .ico{color:var(--primary);width:18px;height:18px}.composeactions .primary{min-height:35px;padding:7px 19px;font-size:12px}.feedtabs{display:flex;align-items:center;gap:24px;border-bottom:1px solid var(--line);margin:20px 0 16px}.feedtabs button{padding:0 3px 12px;color:var(--muted);font-weight:650;position:relative}.feedtabs button.active{color:var(--primary)}.feedtabs button.active:after{content:"";position:absolute;height:3px;border-radius:4px;background:var(--primary);bottom:-1px;left:0;right:0}.feedtabs .filter{margin-left:auto;font-size:11px;font-weight:500;display:flex;gap:6px;align-items:center}.post{overflow:hidden}.posthead{display:flex;align-items:center;gap:10px;padding:16px 17px 8px}.posthead .who{flex:1;min-width:0}.posthead strong{font-size:14px}.posthead .meta{font-size:11px;color:var(--muted);margin-top:2px}.posttext{padding:0 17px 13px;line-height:1.65;font-size:14px}.posttext p{margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere}.hash{color:var(--primary);font-weight:650}.art{margin:0 17px;border-radius:13px;overflow:hidden;position:relative;aspect-ratio:2.08;background:#d1e1ca}.art svg{display:block;width:100%;height:100%;object-fit:cover}.art-label{position:absolute;bottom:15px;left:17px;color:white;font-size:10px;letter-spacing:2px;text-transform:uppercase;text-shadow:0 2px 6px #172c20}.stats{display:flex;justify-content:space-between;padding:11px 17px 7px;color:var(--muted);font-size:11px}.actions{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);margin:0 17px;padding:10px 0;gap:6px}.actions button{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;font-weight:650;padding:5px}.actions button.selected{color:var(--danger)}.actions button.saved{color:var(--primary)}.actions .ico{width:20px;height:20px}.right{padding:31px 0 30px;position:sticky;top:0;align-self:start;min-width:0}.searchbar{height:43px;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:13px;background:var(--surface);padding:0 12px;margin-bottom:23px;color:var(--muted)}.searchbar input{border:0;background:none;min-width:0;width:100%;color:var(--ink);outline:none}.right .card{padding:17px}.right .sectionhead{margin-bottom:16px}.right .sectionhead h2{font-size:15px}.person{display:flex;align-items:center;gap:9px;margin-bottom:16px}.person:last-child{margin-bottom:0}.person>div:nth-child(2){min-width:0;flex:1}.follow{color:var(--primary);background:var(--accent);border-radius:8px;padding:7px 9px;font-weight:700;font-size:11px;white-space:nowrap}.trend{display:flex;align-items:center;gap:10px;margin:0 0 17px}.trend:last-child{margin-bottom:0}.trend .trend-icon{background:var(--soft);border-radius:9px;width:36px;height:36px;display:grid;place-items:center;color:var(--primary);font-weight:750;font-size:19px}.trend strong{display:block;font-size:13px}.trend .arrow{margin-left:auto;color:var(--muted)}.banner{background:#e2efe4!important;border:1px solid #d3e5d7!important;color:#24553b;position:relative;overflow:hidden}.banner h2{font-size:16px;line-height:1.3;margin:0 0 6px;max-width:180px}.banner p{font-size:12px;max-width:200px;margin:0 0 12px}.banner .orbit{position:absolute;right:-36px;bottom:-36px;width:145px;height:145px;border:23px solid #c1ddca;border-radius:50%;pointer-events:none}.banner .link{position:relative;color:#176b51}.footer{color:var(--muted);font-size:11px;line-height:2;padding:0 8px}.mobilebar,.mobilebrand{display:none}.contentcard{padding:18px}.contentcard h2{margin:0 0 12px;font-size:18px}.cover{height:145px;border-radius:14px;background:#244d40;position:relative;overflow:hidden}.cover:after{content:"";position:absolute;inset:-70px -40px;background:repeating-radial-gradient(ellipse at 100% 0%,transparent 0 26px,#77ad8b45 27px 29px,transparent 30px 52px);transform:rotate(-12deg)}.profiletop{display:flex;align-items:end;justify-content:space-between;margin-top:-28px;position:relative;padding:0 12px}.profiletop .avatar{width:84px;height:84px;font-size:25px;border:5px solid var(--surface)}.profilebio{padding:12px}.profilebio h2{margin:0;font-size:23px}.profilebio p{margin:12px 0}.profilebio .numbers{display:flex;gap:25px;margin-top:12px}.profilebio .numbers strong{font-size:17px}.exploregrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.exploregrid button{padding:0;text-align:left}.exploregrid .art{margin:0;aspect-ratio:1.2}.exploregrid h3{margin:8px 0 0;font-size:14px}.chatlayout{display:grid;grid-template-columns:180px minmax(0,1fr);min-height:450px}.chatlist{border-right:1px solid var(--line);padding-right:9px}.chatlist button{display:flex;align-items:center;gap:5px;text-align:left;width:100%;padding:11px 4px;border-radius:9px;font-size:12px}.chatlist button.active{background:var(--accent)}.chatbody{padding-left:15px;display:flex;flex-direction:column;min-width:0}.bubble{background:var(--soft);border-radius:13px;padding:9px 12px;max-width:85%;align-self:flex-start;margin-bottom:10px;overflow-wrap:anywhere}.bubble.mine{background:var(--accent);align-self:flex-end}.chatmessages{flex:1;display:flex;flex-direction:column;min-height:300px;padding:10px 0}.chatinput{display:flex;gap:8px}.chatinput input,.field{border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:10px;color:var(--ink);width:100%;min-width:0}.notice{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);align-items:center}.notice:last-child{border:0}.notice strong{font-size:13px}.notice p{margin:0}.setting{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid var(--line);gap:10px}.setting input{accent-color:#176b51}.metricgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.metric{background:var(--soft);padding:16px;border-radius:12px}.metric b{font-size:27px;display:block}.empty{padding:38px 12px;text-align:center;color:var(--muted)}.modal{border:1px solid var(--line);border-radius:19px;background:var(--surface);color:var(--ink);padding:22px;width:min(530px,calc(100% - 30px));max-height:90dvh;overflow:auto;box-shadow:0 25px 75px #0003}.modal::backdrop{background:#10251d80;backdrop-filter:blur(3px)}.modal h2{margin:0;font-size:20px}.modal textarea{display:block;width:100%;resize:vertical;min-height:120px;margin:15px 0;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:12px;border-radius:12px}.modal label{font-size:12px;font-weight:700;display:block;margin-bottom:8px}.modal select{background:var(--soft);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px}.modalfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#183c30;color:white;padding:12px 20px;border-radius:12px;z-index:50;box-shadow:0 8px 30px #0003;max-width:90%;font-size:13px}.commentbox{padding:0 17px 15px}.commentbox p{margin:5px 0 10px}.commentbox form{display:flex;gap:8px}.prototype{font-size:10px;display:inline-flex;align-items:center;gap:5px;color:var(--muted);border:1px solid var(--line);padding:4px 8px;border-radius:20px;white-space:nowrap}.prototype:before{content:"";width:6px;height:6px;border-radius:50%;background:#c78948}.hidden{display:none!important}@media(min-width:1400px){.layout{grid-template-columns:238px minmax(0,680px) 320px;gap:30px}}@media(max-width:1120px){.layout{grid-template-columns:76px minmax(0,650px) 280px;gap:17px;padding:0 17px}.side{padding-right:9px}.brand{justify-content:center;padding:0}.brandname,.tagline,.navlabel,.nav button span,.account .identity,.account>button,.create span{display:none}.nav{margin-top:33px}.nav button{justify-content:center;padding:11px}.create{padding:10px;margin:20px 0}.account{justify-content:center}.right .card{padding:14px}}@media(max-width:850px){.layout{grid-template-columns:76px minmax(0,650px);justify-content:center}.right{display:none}}@media(max-width:600px){.layout{display:block;padding:0 12px;max-width:540px}.side{display:none}.main{padding:13px 0 90px}.mobilebrand{display:flex;align-items:center;justify-content:space-between;padding:14px 2px 8px}.mobilebrand .brand{font-size:22px;justify-content:start}.mobilebrand .logo{width:34px;height:34px;border-radius:11px}.header{margin:13px 2px 15px}.header h1{font-size:24px}.header .small{font-size:11px}.header .header-actions{display:none}.eyebrow{font-size:9px}.stories{padding:13px 12px 10px}.storyrow{gap:11px}.story{width:60px}.avatar.big{width:54px;height:54px}.composer{padding:12px}.composeactions button:not(.primary){font-size:10px;gap:4px}.composeactions .primary{padding:7px 12px}.composeactions .ico{width:16px;height:16px}.card{border-radius:14px;margin-bottom:12px}.posthead{padding:13px 12px 7px}.posttext{padding:0 12px 11px;font-size:13px}.art{margin:0 12px;aspect-ratio:1.56}.stats{padding:9px 12px 6px}.actions{margin:0 12px;gap:2px}.actions button{font-size:11px;gap:4px;padding:5px 0}.actions .ico{width:18px;height:18px}.feedtabs{margin:17px 0 12px;gap:17px;font-size:12px}.mobilebar{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);justify-content:space-around;padding:8px 0 max(9px,env(safe-area-inset-bottom))}.mobilebar button{display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;min-width:48px;min-height:43px;font-size:10px;color:var(--muted)}.mobilebar button.active{color:var(--primary);font-weight:750}.mobilebar .ico{width:22px;height:22px}.mobilebar .new .ico{background:#176b51;color:#fff;width:33px;height:33px;border-radius:10px;padding:6px}.prototype{font-size:9px}.toast{bottom:82px}.chatlayout{grid-template-columns:95px minmax(0,1fr)}.chatlist .avatar{display:none}.chatbody{padding-left:9px}.contentcard{padding:13px}.chatinput .primary{padding:9px}.header .prototype{display:none}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
-</style></head><body><div class="layout"><aside class="side"><div class="brand" id="brand"></div><div class="tagline">A little closer, every day.</div><div class="navlabel">DISCOVER</div><nav class="nav" id="nav"></nav><button class="primary create" onclick="openComposer()" id="create"></button><div class="account"><div class="avatar" style="--av:#c7dfd1">AS</div><div class="identity"><strong>Alex Shah</strong><div class="small">@alex.designs</div></div><button aria-label="Settings" onclick="go('Settings')" id="accountSettings"></button></div></aside><main class="main" id="main"><div class="mobilebrand"><div class="brand" id="mobilebrand"></div><div class="header-actions"><button class="iconbtn" aria-label="Change theme" onclick="theme()" data-icon="moon"></button><button class="iconbtn" aria-label="Notifications" onclick="go('Notifications')" data-icon="bell"></button></div></div><div class="header" id="header"></div><div id="view"></div></main><aside class="right"><form class="searchbar" onsubmit="event.preventDefault();go('Explore');renderExplore(this.querySelector('input').value)"><span data-icon="search"></span><input aria-label="Search ConnectLoop" placeholder="Search anything..."></form><div class="card"><div class="sectionhead"><h2>Who to follow</h2><button class="link" onclick="go('Explore')">View all</button></div><div id="suggestions"></div></div><div class="card"><div class="sectionhead"><h2>Trending now</h2><span class="small">Today</span></div><div id="trends"></div></div><div class="card banner"><div class="orbit"></div><h2>Good things grow together.</h2><p>Find your people, share your moments and make meaningful connections.</p><button class="link" onclick="go('Explore')">Discover your community →</button></div><div class="footer">ConnectLoop · Privacy · Community guidelines<br>Design preview · Fictional demo content</div></aside></div><nav class="mobilebar" id="mobilebar" aria-label="Mobile navigation"></nav><dialog class="modal" id="modal"></dialog><div id="toast" class="toast hidden" role="status"></div>
-<script>
-const paths={home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/>',video:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/>',message:'<path d="M20 11.5a8 8 0 0 1-8.5 8A9 9 0 0 1 8 19l-5 2 1.5-5A8 8 0 1 1 20 11.5Z"/><path d="M8 12h8"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4"/>',bookmark:'<path d="M6 4h12v17l-6-4-6 4z"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="m10 3 4 0 1 3 3 1 3 2-1 4-2 1-1 3-3 3h-4l-1-3-3-1-3-2 1-4 2-1 1-3z"/>',plus:'<path d="M12 5v14M5 12h14"/>',moon:'<path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 4 4 3-3 6 6"/>',chart:'<path d="M4 20h16M7 16v-5m5 5V5m5 11V8"/>',heart:'<path d="M20.8 8.8c0 4.3-8.8 10-8.8 10s-8.8-5.7-8.8-10a4.7 4.7 0 0 1 8.8-2.2 4.7 4.7 0 0 1 8.8 2.2Z"/>',share:'<path d="m14 4 7 7-7 7v-5c-5 0-8 2-11 5 1-6 4-10 11-10z"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',arrow:'<path d="m9 5 7 7-7 7"/>',filter:'<path d="M4 6h16M7 12h10m-7 6h4"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',send:'<path d="m3 3 18 9-18 9 4-9zM7 12h14"/>',shield:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/>',check:'<path d="m5 12 4 4L19 6"/>'};const I=n=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths[n]||paths.more}</svg>`;const brand=`<div class="logo"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M13 9h-2a7 7 0 0 0 0 14h3a7 7 0 0 0 7-7M19 23h2a7 7 0 0 0 0-14h-3a7 7 0 0 0-7 7"/></svg></div><span class="brandname">ConnectLoop<span style="color:var(--primary)">.</span></span>`;document.querySelector('#brand').innerHTML=brand;document.querySelector('#mobilebrand').innerHTML=brand.replace('class="brandname"','');document.querySelector('#create').innerHTML=I('plus')+'<span>Create post</span>';document.querySelector('#accountSettings').innerHTML=I('more');document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=I(e.dataset.icon));
-const people=[{n:'Maya Kapoor',u:'maya.creates',a:'MK',c:'#f2d6bb'},{n:'Arjun Mehta',u:'arjun.travels',a:'AM',c:'#cbdcc4'},{n:'Zoya Khan',u:'zoya.studio',a:'ZK',c:'#e9d5ea'},{n:'Neel Patel',u:'neel.frames',a:'NP',c:'#d6e0ef'},{n:'Ishita Rao',u:'ishita.design',a:'IR',c:'#f5dfb0'},{n:'Rohan Das',u:'rohan.codes',a:'RD',c:'#b9ded8'},{n:'Tara Sen',u:'tara.notes',a:'TS',c:'#e5c7c4'}];const me={n:'Alex Shah',u:'alex.designs',a:'AS',c:'#c7dfd1'};const av=(p,size='')=>`<div class="avatar ${size}" style="--av:${p.c}">${p.a}</div>`;const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));const navs=[['Home','home'],['Explore','compass'],['Reels','video'],['Messages','message'],['Notifications','bell'],['Bookmarks','bookmark'],['Profile','user'],['Settings','settings'],['Admin preview','shield']];let page='Home',tab='For you',followed=new Set(),liked=new Set(),saved=new Set(),openComments=new Set(),activeChat=0,unread=true,privateAccount=false;let posts=[{id:1,p:people[1],time:'2 hours ago',text:'A reminder to slow down and take the scenic route. 🌿\nSome places feel like a deep breath.',tags:'#WeekendEscape  #NatureLovers',art:'mountain',likes:248,comments:24},{id:2,p:people[0],time:'4 hours ago',text:'Finally finished my little workspace refresh! A few plants, a sketchbook, and a fresh perspective. What inspires your best work?',tags:'#CreativeLife  #DeskSetup',art:'studio',likes:126,comments:12},{id:3,p:people[5],time:'6 hours ago',text:'Small wins count. Shipped my first full-stack side project today! What are you building this week?',tags:'#BuildInPublic  #DeveloperLife',likes:86,comments:8}];let comments={1:['The colours are so peaceful!','Adding this to my weekend list.'],2:['Love this setup.'],3:['Congratulations!']};let chatData=[['Hey! Have you seen the new community challenge?','Yes, it looks exciting!','Let’s share what we’re working on.'],['Loved your latest post!'],['Hey, how is your project going?']];
-function art(type){if(type==='studio')return `<div class="art"><svg viewBox="0 0 600 300" xmlns="http://www.w3.org/2000/svg"><rect width="600" height="300" fill="#e7d6bd"/><rect x="44" y="20" width="188" height="180" rx="5" fill="#b2c7b0"/><rect x="55" y="31" width="166" height="158" fill="#eaf0dc"/><path d="M138 31v158M55 110h166" stroke="#b2c7b0" stroke-width="6"/><path d="M0 230h600v70H0" fill="#ac7953"/><rect x="245" y="76" width="235" height="147" rx="12" fill="#34453d"/><rect x="256" y="87" width="213" height="122" rx="5" fill="#f3f4e7"/><path d="M275 112h77v12h-77m0 15h155v7H275m0 11h122v7H275m0 11h140v7H275" fill="#7da08b"/><path d="M335 223v14h55v-14" fill="#34453d"/><ellipse cx="90" cy="231" rx="34" ry="9" fill="#866245"/><path d="M67 193h47l-5 39H73z" fill="#bc785a"/><path d="M91 193q-35-78-45-48 0 24 45 48m0 0q40-87 48-50-2 28-48 50m0 0q-5-90 12-80 17 15-12 80" fill="#42704b"/><rect x="500" y="207" width="38" height="26" rx="6" fill="#e9e8d8"/><path d="M538 213h10v12h-10" stroke="#e9e8d8" stroke-width="5" fill="none"/><rect x="160" y="235" width="90" height="16" rx="2" fill="#f0e5d1" transform="rotate(-8 160 235)"/></svg><span class="art-label">The creative corner</span></div>`;return `<div class="art"><svg viewBox="0 0 640 310" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#bdd7d0"/><stop offset="1" stop-color="#f2e7c6"/></linearGradient><linearGradient id="water" x2="0" y2="1"><stop stop-color="#8da99c"/><stop offset="1" stop-color="#3e7464"/></linearGradient></defs><rect width="640" height="310" fill="url(#sky)"/><circle cx="475" cy="66" r="37" fill="#f7efcd"/><path d="M0 162 105 60 158 119 218 42 320 158 408 61 525 151 594 80 640 135V220H0Z" fill="#a7b8b2"/><path d="M110 67 126 87 116 84 105 99 95 84 86 85 105 60M218 42l41 47-26-7-14 13-16-13-17 3Z M408 61l35 39-25-7-13 9-11-13-12 1Z" fill="#e8eae0"/><path d="M0 177 82 105 171 181 258 105 380 196 495 126 640 180V227H0Z" fill="#688d83"/><path d="M0 201 96 156 180 204 310 172 411 215 525 165 640 201V250H0Z" fill="#456d61"/><rect y="205" width="640" height="105" fill="url(#water)"/><path d="M147 229h165m90-8h123m-301 23h220m-110 24h170M76 255h100m225 27h90" stroke="#d6e4ce" stroke-width="2" opacity=".4"/><path d="M0 223q97-29 173 22T318 310H0Z" fill="#244f40"/><path d="M640 209q-114-18-170 30t-49 71h219Z" fill="#2e5c49"/><g fill="#1e4638"><path d="M35 112 10 190h16L2 231h65L43 190h16zM87 143l-23 61h13l-22 36h65l-23-36h13zM588 106l-30 86h19l-28 54h78l-29-54h19zM542 147l-22 60h14l-21 39h60l-21-39h14z"/></g><path d="M0 282q60-21 122 28H0Z" fill="#163c30"/><path d="M640 278q-56-15-98 32h98Z" fill="#183e31"/></svg><span class="art-label">Field notes / 01</span></div>`}
-function toast(s){const t=document.querySelector('#toast');t.textContent=s;t.classList.remove('hidden');clearTimeout(window.tt);window.tt=setTimeout(()=>t.classList.add('hidden'),2400)}function theme(){document.body.classList.toggle('dark');document.querySelectorAll('[data-icon="moon"]').forEach(e=>e.innerHTML=I(document.body.classList.contains('dark')?'sun':'moon'));renderHeader()}
-function renderNav(){document.querySelector('#nav').innerHTML=navs.map(([n,i])=>`<button class="${page===n?'active':''}" onclick="go('${n}')" aria-label="${n}">${I(i)}<span>${n}</span>${n==='Messages'?'<span class="count">3</span>':n==='Notifications'&&unread?'<span class="count">2</span>':''}</button>`).join('');document.querySelector('#mobilebar').innerHTML=[['Home','home'],['Explore','compass'],['Create','plus'],['Messages','message'],['Profile','user']].map(([n,i])=>`<button class="${page===n?'active':''} ${n==='Create'?'new':''}" onclick="${n==='Create'?'openComposer()':`go('${n}')`}" aria-label="${n}">${I(i)}<span>${n}</span></button>`).join('')}
-function renderHeader(){const desc={Home:'Here’s what’s happening in your circle.',Explore:'Find fresh ideas and interesting people.',Reels:'Short stories, big inspiration.',Messages:'Keep the conversation going.',Notifications:'Stay in the loop.',Bookmarks:'Your favorite moments, all in one place.',Profile:'Your space, your story.',Settings:'Make ConnectLoop work for you.','Admin preview':'Illustrative moderation and operations workspace.'};document.querySelector('#header').innerHTML=`<div><div class="eyebrow">Your social space</div><h1>${page==='Home'?'Good morning, Alex!':page}</h1><div class="small">${desc[page]}</div></div><div class="header-actions"><span class="prototype">Design preview</span><button class="iconbtn" aria-label="Change theme" onclick="theme()">${I(document.body.classList.contains('dark')?'sun':'moon')}</button><button class="iconbtn" aria-label="Notifications" onclick="go('Notifications')">${I('bell')}${unread?'<span class="dot"></span>':''}</button></div>`}
-function renderRight(){document.querySelector('#suggestions').innerHTML=people.slice(2,5).map((p,i)=>`<div class="person">${av(p)}<div><strong>${p.n}</strong><div class="small">@${p.u}</div></div><button class="follow" onclick="toggleFollow(${i+2})">${followed.has(i+2)?'Following':'Follow'}</button></div>`).join('');document.querySelector('#trends').innerHTML=[['DesignWeek','2.4k posts'],['BuildInPublic','1.8k posts'],['WeekendEscape','986 posts']].map(([n,d])=>`<button class="trend" style="width:100%;text-align:left;padding:0" onclick="go('Explore');renderExplore('${n}')"><span class="trend-icon">#</span><div><strong>#${n}</strong><span class="small">${d}</span></div><span class="arrow">${I('arrow')}</span></button>`).join('')}
-function toggleFollow(i){if(followed.has(i))followed.delete(i);else followed.add(i);renderRight();if(page==='Explore')renderExplore();toast(followed.has(i)?'Following '+people[i].n:'Unfollowed '+people[i].n)}
-function postHTML(p){return `<article class="card post"><div class="posthead">${av(p.p)}<div class="who"><strong>${esc(p.p.n)}</strong> <span class="small">@${esc(p.p.u)}</span><div class="meta">${p.time} · Public</div></div><button aria-label="Post options" onclick="postOptions(${p.id})">${I('more')}</button></div><div class="posttext"><p>${esc(p.text)}</p>${p.tags?`<span class="hash">${esc(p.tags)}</span>`:''}</div>${p.art?art(p.art):''}<div class="stats"><span>${p.likes+(liked.has(p.id)?1:0)} likes</span><span>${p.comments+(comments[p.id]?.length||0)-(p.id===1?2:p.id===2||p.id===3?1:0)} comments</span></div><div class="actions"><button class="${liked.has(p.id)?'selected':''}" onclick="toggleLike(${p.id})" aria-pressed="${liked.has(p.id)}">${I('heart')} Like</button><button onclick="toggleComments(${p.id})">${I('message')} Comment</button><button onclick="sharePost(${p.id})">${I('share')} Share</button><button class="${saved.has(p.id)?'saved':''}" onclick="toggleSave(${p.id})" aria-pressed="${saved.has(p.id)}">${I('bookmark')} Save</button></div>${openComments.has(p.id)?`<div class="commentbox">${(comments[p.id]||[]).map(c=>`<p class="small">${esc(c)}</p>`).join('')}<form onsubmit="event.preventDefault();addComment(${p.id},this)"><input class="field" aria-label="Comment" placeholder="Write a comment" required maxlength="400"><button class="primary">${I('send')}</button></form></div>`:''}</article>`}
-function renderHome(){const list=tab==='Following'?posts.filter(p=>p.p===me||followed.has(people.indexOf(p.p))):posts;document.querySelector('#view').innerHTML=`<section class="card stories"><div class="sectionhead"><h2>Stories</h2><button class="link" onclick="showStory(0)">Watch stories ${I('arrow')}</button></div><div class="storyrow"><button class="story" onclick="openComposer()"><span class="ring own">${av(me,'big')}<span class="plus">+</span></span><span>Your story</span></button>${people.slice(0,6).map((p,i)=>`<button class="story" onclick="showStory(${i})"><span class="ring">${av(p,'big')}</span><span>${p.n.split(' ')[0]}</span></button>`).join('')}</div></section><section class="card composer"><div class="composehead">${av(me)}<button class="placeholder" onclick="openComposer()">What's on your mind, Alex?</button></div><div class="composeactions"><button onclick="openComposer('Photo')">${I('image')} Photo</button><button onclick="openComposer('Video')">${I('video')} Video</button><button onclick="openComposer('Poll')">${I('chart')} Poll</button><button class="primary" onclick="openComposer()">Post</button></div></section><div class="feedtabs"><button class="${tab==='For you'?'active':''}" onclick="tab='For you';renderHome()">For you</button><button class="${tab==='Following'?'active':''}" onclick="tab='Following';renderHome()">Following</button><span class="filter">${I('filter')} Latest</span></div>${list.length?list.map(postHTML).join(''):'<div class="card empty">Follow accounts to fill this feed.</div>'}`}
-function go(n){page=n;renderNav();renderHeader();renderView();window.scrollTo({top:0})}function renderView(){if(page==='Home')renderHome();else if(page==='Explore')renderExplore();else if(page==='Bookmarks')document.querySelector('#view').innerHTML=posts.filter(p=>saved.has(p.id)).map(postHTML).join('')||'<div class="card empty">Save posts from your feed to see them here.</div>';else if(page==='Profile')renderProfile();else if(page==='Messages')renderChat();else if(page==='Notifications')renderNotifications();else if(page==='Settings')renderSettings();else if(page==='Reels')document.querySelector('#view').innerHTML='<div class="card contentcard"><h2>Reels layout concept</h2><p class="small">Video playback and uploads are planned for the backend phase. This preview demonstrates media discovery.</p>'+art('mountain')+'<p>Weekend moments · @arjun.travels</p></div>';else renderAdmin()}
-function renderExplore(q=''){q=q.toLowerCase();let results=posts.filter(p=>(p.text+' '+p.tags+' '+p.p.n).toLowerCase().includes(q));document.querySelector('#view').innerHTML=`<div class="card contentcard"><form class="searchbar" onsubmit="event.preventDefault();renderExplore(this.querySelector('input').value)">${I('search')}<input aria-label="Search" placeholder="Search people, posts or hashtags" value="${esc(q)}"><button class="link">Search</button></form><h2>Discover people</h2>${people.map((p,i)=>({p,i})).filter(({p})=>(p.n+' '+p.u).toLowerCase().includes(q)).map(({p,i})=>`<div class="person">${av(p)}<div><strong>${p.n}</strong><span class="small">@${p.u}</span></div><button class="follow" onclick="toggleFollow(${i})">${followed.has(i)?'Following':'Follow'}</button></div>`).join('')||'<p class="small">No matching people.</p>'}</div><h2 style="font-size:17px">Discover posts</h2>${results.map(postHTML).join('')||'<div class="card empty">No matching posts.</div>'}`}
-function renderProfile(){document.querySelector('#view').innerHTML=`<div class="card contentcard"><div class="cover"></div><div class="profiletop">${av(me)}<button class="follow" onclick="go('Settings')">Edit profile</button></div><div class="profilebio"><h2>Alex Shah</h2><div class="small">@alex.designs</div><p>Building little things on the internet. Design, code, coffee.</p><div class="numbers"><span><strong>${posts.filter(p=>p.p===me).length}</strong> posts</span><span><strong>128</strong> followers</span><span><strong>${followed.size}</strong> following</span></div></div></div><h2 style="font-size:17px">Your posts</h2>${posts.filter(p=>p.p===me).map(postHTML).join('')||'<div class="card empty">Share your first post with your circle.</div>'}`}
-function renderChat(){let p=people[activeChat];document.querySelector('#view').innerHTML=`<div class="card contentcard"><div class="chatlayout"><div class="chatlist">${people.slice(0,3).map((x,i)=>`<button class="${i===activeChat?'active':''}" onclick="activeChat=${i};renderChat()">${av(x,'tiny')}<span>${x.n.split(' ')[0]}</span></button>`).join('')}</div><div class="chatbody"><div class="person">${av(p)}<div><strong>${p.n}</strong><span class="small">Demo conversation · local only</span></div></div><div class="chatmessages">${chatData[activeChat].map((m,i)=>`<div class="bubble ${i%2?'mine':''}">${esc(m)}</div>`).join('')}</div><form class="chatinput" onsubmit="event.preventDefault();sendMessage(this)"><input aria-label="Message" class="field" placeholder="Type a message" required maxlength="500"><button class="primary" aria-label="Send">${I('send')}</button></form></div></div></div>`}
-function sendMessage(f){let v=f.querySelector('input').value.trim();if(!v)return;chatData[activeChat].push(v);renderChat();toast('Added to local demo conversation')}
-function renderNotifications(){document.querySelector('#view').innerHTML=`<div class="card contentcard"><div class="sectionhead"><h2>Activity</h2><button class="link" onclick="unread=false;renderNav();renderHeader();renderNotifications()">Mark all read</button></div>${['liked your post','started following you','mentioned you in a comment'].map((s,i)=>`<div class="notice">${av(people[i])}<div style="flex:1"><p><strong>${people[i].n}</strong> ${s}.</p><span class="small">${i+1}h ago</span></div>${unread&&i<2?'<span style="width:8px;height:8px;border-radius:50%;background:var(--primary)"></span>':''}</div>`).join('')}</div>`}
-function renderSettings(){document.querySelector('#view').innerHTML=`<div class="card contentcard"><h2>Account & privacy</h2><div class="setting"><div><b>Private account</b><div class="small">Only approved followers can see private posts in the future app.</div></div><input aria-label="Private account" type="checkbox" ${privateAccount?'checked':''} onchange="privateAccount=this.checked;toast('Local preference changed')"></div><div class="setting"><div><b>Dark appearance</b><div class="small">Switch the color scheme.</div></div><input type="checkbox" aria-label="Dark appearance" ${document.body.classList.contains('dark')?'checked':''} onchange="theme()"></div><div class="setting"><div><b>Admin design</b><div class="small">Illustrative screen; no access to real data.</div></div><button class="follow" onclick="go('Admin preview')">Open</button></div><div class="setting"><div><b>Bookmarks</b><div class="small">View local saved posts.</div></div><button class="follow" onclick="go('Bookmarks')">Open</button></div></div>`}
-function renderAdmin(){document.querySelector('#view').innerHTML=`<div class="card contentcard"><h2>Platform overview</h2><p class="small">Illustrative figures, not live database statistics.</p><div class="metricgrid">${[['Users','50'],['Posts','150'],['Pending reports','4'],['Conversations','10']].map(([n,v])=>`<div class="metric"><span class="small">${n}</span><b>${v}</b></div>`).join('')}</div></div><div class="card contentcard"><h2>Moderation queue</h2>${['Spam report','Impersonation report','Inappropriate content'].map((r,i)=>`<div class="setting"><div><b>${r}</b><div class="small">Demo report CL-00${i+1}</div></div><button class="follow" onclick="toast('Review workflow shown in architecture plan')">Review</button></div>`).join('')}</div>`}
-const modal=document.querySelector('#modal');function openComposer(type='Text'){modal.innerHTML=`<div class="sectionhead"><h2>Create a post</h2><button class="iconbtn" aria-label="Close" onclick="modal.close()">${I('close')}</button></div><div class="person">${av(me)}<div><strong>${me.n}</strong><span class="small">Local design prototype</span></div></div><form onsubmit="event.preventDefault();publish(this)"><label for="post-type">Content type</label><select id="post-type"><option ${type==='Text'?'selected':''}>Text</option><option ${type==='Photo'?'selected':''}>Photo</option><option ${type==='Video'?'selected':''}>Video</option><option ${type==='Poll'?'selected':''}>Poll</option></select><textarea aria-label="Post text" required maxlength="1000" placeholder="Share something with your circle..."></textarea><p class="small">Text publishing is simulated locally. Media and poll uploads require backend implementation.</p><div class="modalfoot"><button type="button" class="follow" onclick="modal.close()">Cancel</button><button class="primary">Publish preview</button></div></form>`;modal.showModal()}
-function publish(f){let t=f.querySelector('textarea').value.trim();if(!t)return;posts.unshift({id:Date.now(),p:me,time:'Just now',text:t,tags:'',likes:0,comments:0});modal.close();tab='For you';go('Home');toast('Post added to local preview')}
-function toggleLike(id){liked.has(id)?liked.delete(id):liked.add(id);renderView()}function toggleSave(id){saved.has(id)?saved.delete(id):saved.add(id);renderView();toast(saved.has(id)?'Saved to bookmarks':'Removed from bookmarks')}function toggleComments(id){openComments.has(id)?openComments.delete(id):openComments.add(id);renderView()}function addComment(id,f){let v=f.querySelector('input').value.trim();if(!v)return;(comments[id]??=[]).push(v);renderView()}function sharePost(id){toast('Share preview only — public links will use the backend')}function showStory(i){const p=people[i%people.length];modal.innerHTML=`<div class="sectionhead"><h2>${p.n.split(' ')[0]}’s story</h2><button class="iconbtn" aria-label="Close" onclick="modal.close()">${I('close')}</button></div><div style="height:4px;background:var(--accent);border-radius:4px;margin-bottom:12px"><div style="width:40%;height:4px;background:var(--primary);border-radius:4px"></div></div>${art(i%2?'studio':'mountain')}<p class="small">Illustrative story · local preview</p><div class="modalfoot"><button class="follow" onclick="showStory(${(i+people.length-1)%people.length})">Previous</button><button class="primary" onclick="showStory(${(i+1)%people.length})">Next story</button></div>`;if(!modal.open)modal.showModal()}
-function postOptions(id){modal.innerHTML=`<div class="sectionhead"><h2>Post options</h2><button class="iconbtn" aria-label="Close" onclick="modal.close()">${I('close')}</button></div><div class="setting"><b>Save post</b><button class="follow" onclick="toggleSave(${id});modal.close()">Save / remove</button></div><div class="setting"><b>Report content</b><button class="follow" onclick="modal.close();toast('Report flow concept — no report submitted')">Report preview</button></div>`;modal.showModal()}
-renderRight();renderNav();renderHeader();renderView();
-</script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ConnectLoop — Design Prototype</title>
+    <style>
+      :root {
+        --bg: #f5f6f8;
+        --surface: #fff;
+        --ink: #19251f;
+        --muted: #68756e;
+        --line: #e5e9e6;
+        --primary: #176b51;
+        --accent: #dff3e8;
+        --soft: #f0f5f2;
+        --shadow: 0 3px 14px #223b2d08;
+        --danger: #b83f55;
+        --radius: 18px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.5 Inter,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      body.dark {
+        --bg: #111a17;
+        --surface: #1a2621;
+        --ink: #e9f1eb;
+        --muted: #a5b6ab;
+        --line: #2c3a32;
+        --primary: #79d8b1;
+        --accent: #223f33;
+        --soft: #202e27;
+        --shadow: none;
+        --danger: #ff8897;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        background: none;
+        color: inherit;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 3px;
+      }
+      button:hover {
+        filter: brightness(0.98);
+      }
+      svg.ico {
+        width: 21px;
+        height: 21px;
+        stroke: currentColor;
+        stroke-width: 1.75;
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      .layout {
+        max-width: 1510px;
+        margin: auto;
+        display: grid;
+        grid-template-columns: 238px minmax(0, 660px) 312px;
+        gap: 26px;
+        justify-content: center;
+        padding: 0 28px;
+      }
+      .side {
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        padding: 32px 10px 20px 0;
+        display: flex;
+        flex-direction: column;
+        border-right: 1px solid var(--line);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        letter-spacing: -1px;
+        font-size: 23px;
+        white-space: nowrap;
+        padding: 0 10px;
+      }
+      .logo {
+        width: 39px;
+        height: 39px;
+        border-radius: 13px;
+        background: #176b51;
+        display: grid;
+        place-items: center;
+        color: white;
+        box-shadow: 0 4px 10px #176b5129;
+      }
+      .logo svg {
+        width: 27px;
+        height: 27px;
+      }
+      .tagline {
+        color: var(--muted);
+        font-size: 11px;
+        margin: 6px 0 33px 59px;
+        letter-spacing: 0.1px;
+      }
+      .navlabel {
+        color: var(--muted);
+        font-weight: 700;
+        font-size: 10px;
+        letter-spacing: 1.5px;
+        margin: 12px 12px 8px;
+      }
+      .nav {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .nav button {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        padding: 12px 13px;
+        border-radius: 11px;
+        text-align: left;
+        font-weight: 550;
+        color: var(--muted);
+        min-height: 45px;
+      }
+      .nav button.active {
+        color: var(--primary);
+        background: var(--accent);
+        font-weight: 750;
+      }
+      .nav button:hover {
+        background: var(--soft);
+      }
+      .nav .count {
+        margin-left: auto;
+        background: var(--accent);
+        color: var(--primary);
+        font-size: 10px;
+        font-weight: 800;
+        padding: 1px 7px;
+        border-radius: 12px;
+      }
+      .primary {
+        background: #176b51;
+        color: #fff;
+        border-radius: 12px;
+        padding: 11px 17px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        min-height: 42px;
+      }
+      .primary:hover {
+        background: #115b44;
+      }
+      .create {
+        margin: 22px 5px 10px;
+      }
+      .account {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: auto;
+        padding: 14px 4px;
+        border-top: 1px solid var(--line);
+      }
+      .account .identity {
+        min-width: 0;
+        flex: 1;
+      }
+      .account strong,
+      .person strong {
+        display: block;
+        font-size: 13px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .small {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .avatar {
+        width: 42px;
+        height: 42px;
+        flex: none;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.3px;
+        background: var(--av, #d5e9dc);
+        color: #254a37;
+        border: 2px solid var(--surface);
+      }
+      .avatar.big {
+        width: 62px;
+        height: 62px;
+        font-size: 19px;
+      }
+      .avatar.tiny {
+        width: 32px;
+        height: 32px;
+        font-size: 11px;
+      }
+      .main {
+        min-width: 0;
+        padding: 28px 0 40px;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 21px;
+        gap: 12px;
+      }
+      .header h1 {
+        font-size: 28px;
+        line-height: 1.15;
+        letter-spacing: -0.9px;
+        margin: 0 0 5px;
+        font-weight: 790;
+      }
+      .eyebrow {
+        font-size: 10px;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: var(--primary);
+        font-weight: 800;
+        margin-bottom: 6px;
+      }
+      .header-actions {
+        display: flex;
+        gap: 8px;
+      }
+      .iconbtn {
+        width: 42px;
+        height: 42px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+        display: grid;
+        place-items: center;
+        position: relative;
+        flex: none;
+      }
+      .dot {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        background: #d37954;
+        width: 7px;
+        height: 7px;
+        border: 1px solid var(--surface);
+        border-radius: 50%;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        margin-bottom: 16px;
+      }
+      .stories {
+        padding: 16px 17px 13px;
+        overflow: hidden;
+      }
+      .sectionhead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 13px;
+      }
+      .sectionhead h2 {
+        font-size: 14px;
+        margin: 0;
+        letter-spacing: -0.15px;
+      }
+      .link {
+        color: var(--primary);
+        font-size: 12px;
+        font-weight: 750;
+        padding: 4px;
+      }
+      .storyrow {
+        display: flex;
+        gap: 20px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding: 2px 2px 4px;
+      }
+      .story {
+        flex: none;
+        width: 66px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 0;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .ring {
+        border: 2px solid #2c9471;
+        border-radius: 50%;
+        padding: 2px;
+        position: relative;
+      }
+      .ring.own {
+        border: 1px dashed #94a89c;
+        padding: 3px;
+      }
+      .plus {
+        position: absolute;
+        bottom: 0;
+        right: 0;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #176b51;
+        color: #fff;
+        display: grid;
+        place-items: center;
+        border: 2px solid var(--surface);
+        font-size: 15px;
+      }
+      .composer {
+        padding: 15px 17px;
+      }
+      .composehead {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .placeholder {
+        flex: 1;
+        min-height: 45px;
+        border-radius: 12px;
+        background: var(--soft);
+        text-align: left;
+        padding: 10px 13px;
+        color: var(--muted);
+        border: 1px solid var(--line);
+      }
+      .composeactions {
+        margin-top: 13px;
+        padding-top: 11px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+      }
+      .composeactions button:not(.primary) {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-weight: 600;
+        padding: 6px 4px;
+        font-size: 12px;
+      }
+      .composeactions .ico {
+        color: var(--primary);
+        width: 18px;
+        height: 18px;
+      }
+      .composeactions .primary {
+        min-height: 35px;
+        padding: 7px 19px;
+        font-size: 12px;
+      }
+      .feedtabs {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        border-bottom: 1px solid var(--line);
+        margin: 20px 0 16px;
+      }
+      .feedtabs button {
+        padding: 0 3px 12px;
+        color: var(--muted);
+        font-weight: 650;
+        position: relative;
+      }
+      .feedtabs button.active {
+        color: var(--primary);
+      }
+      .feedtabs button.active:after {
+        content: "";
+        position: absolute;
+        height: 3px;
+        border-radius: 4px;
+        background: var(--primary);
+        bottom: -1px;
+        left: 0;
+        right: 0;
+      }
+      .feedtabs .filter {
+        margin-left: auto;
+        font-size: 11px;
+        font-weight: 500;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .post {
+        overflow: hidden;
+      }
+      .posthead {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 17px 8px;
+      }
+      .posthead .who {
+        flex: 1;
+        min-width: 0;
+      }
+      .posthead strong {
+        font-size: 14px;
+      }
+      .posthead .meta {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .posttext {
+        padding: 0 17px 13px;
+        line-height: 1.65;
+        font-size: 14px;
+      }
+      .posttext p {
+        margin: 0 0 6px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .hash {
+        color: var(--primary);
+        font-weight: 650;
+      }
+      .art {
+        margin: 0 17px;
+        border-radius: 13px;
+        overflow: hidden;
+        position: relative;
+        aspect-ratio: 2.08;
+        background: #d1e1ca;
+      }
+      .art svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .art-label {
+        position: absolute;
+        bottom: 15px;
+        left: 17px;
+        color: white;
+        font-size: 10px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        text-shadow: 0 2px 6px #172c20;
+      }
+      .stats {
+        display: flex;
+        justify-content: space-between;
+        padding: 11px 17px 7px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-top: 1px solid var(--line);
+        margin: 0 17px;
+        padding: 10px 0;
+        gap: 6px;
+      }
+      .actions button {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 650;
+        padding: 5px;
+      }
+      .actions button.selected {
+        color: var(--danger);
+      }
+      .actions button.saved {
+        color: var(--primary);
+      }
+      .actions .ico {
+        width: 20px;
+        height: 20px;
+      }
+      .right {
+        padding: 31px 0 30px;
+        position: sticky;
+        top: 0;
+        align-self: start;
+        min-width: 0;
+      }
+      .searchbar {
+        height: 43px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        background: var(--surface);
+        padding: 0 12px;
+        margin-bottom: 23px;
+        color: var(--muted);
+      }
+      .searchbar input {
+        border: 0;
+        background: none;
+        min-width: 0;
+        width: 100%;
+        color: var(--ink);
+        outline: none;
+      }
+      .right .card {
+        padding: 17px;
+      }
+      .right .sectionhead {
+        margin-bottom: 16px;
+      }
+      .right .sectionhead h2 {
+        font-size: 15px;
+      }
+      .person {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-bottom: 16px;
+      }
+      .person:last-child {
+        margin-bottom: 0;
+      }
+      .person > div:nth-child(2) {
+        min-width: 0;
+        flex: 1;
+      }
+      .follow {
+        color: var(--primary);
+        background: var(--accent);
+        border-radius: 8px;
+        padding: 7px 9px;
+        font-weight: 700;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .trend {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 17px;
+      }
+      .trend:last-child {
+        margin-bottom: 0;
+      }
+      .trend .trend-icon {
+        background: var(--soft);
+        border-radius: 9px;
+        width: 36px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+        color: var(--primary);
+        font-weight: 750;
+        font-size: 19px;
+      }
+      .trend strong {
+        display: block;
+        font-size: 13px;
+      }
+      .trend .arrow {
+        margin-left: auto;
+        color: var(--muted);
+      }
+      .banner {
+        background: #e2efe4 !important;
+        border: 1px solid #d3e5d7 !important;
+        color: #24553b;
+        position: relative;
+        overflow: hidden;
+      }
+      .banner h2 {
+        font-size: 16px;
+        line-height: 1.3;
+        margin: 0 0 6px;
+        max-width: 180px;
+      }
+      .banner p {
+        font-size: 12px;
+        max-width: 200px;
+        margin: 0 0 12px;
+      }
+      .banner .orbit {
+        position: absolute;
+        right: -36px;
+        bottom: -36px;
+        width: 145px;
+        height: 145px;
+        border: 23px solid #c1ddca;
+        border-radius: 50%;
+        pointer-events: none;
+      }
+      .banner .link {
+        position: relative;
+        color: #176b51;
+      }
+      .footer {
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 2;
+        padding: 0 8px;
+      }
+      .mobilebar,
+      .mobilebrand {
+        display: none;
+      }
+      .contentcard {
+        padding: 18px;
+      }
+      .contentcard h2 {
+        margin: 0 0 12px;
+        font-size: 18px;
+      }
+      .cover {
+        height: 145px;
+        border-radius: 14px;
+        background: #244d40;
+        position: relative;
+        overflow: hidden;
+      }
+      .cover:after {
+        content: "";
+        position: absolute;
+        inset: -70px -40px;
+        background: repeating-radial-gradient(
+          ellipse at 100% 0%,
+          transparent 0 26px,
+          #77ad8b45 27px 29px,
+          transparent 30px 52px
+        );
+        transform: rotate(-12deg);
+      }
+      .profiletop {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        margin-top: -28px;
+        position: relative;
+        padding: 0 12px;
+      }
+      .profiletop .avatar {
+        width: 84px;
+        height: 84px;
+        font-size: 25px;
+        border: 5px solid var(--surface);
+      }
+      .profilebio {
+        padding: 12px;
+      }
+      .profilebio h2 {
+        margin: 0;
+        font-size: 23px;
+      }
+      .profilebio p {
+        margin: 12px 0;
+      }
+      .profilebio .numbers {
+        display: flex;
+        gap: 25px;
+        margin-top: 12px;
+      }
+      .profilebio .numbers strong {
+        font-size: 17px;
+      }
+      .exploregrid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .exploregrid button {
+        padding: 0;
+        text-align: left;
+      }
+      .exploregrid .art {
+        margin: 0;
+        aspect-ratio: 1.2;
+      }
+      .exploregrid h3 {
+        margin: 8px 0 0;
+        font-size: 14px;
+      }
+      .chatlayout {
+        display: grid;
+        grid-template-columns: 180px minmax(0, 1fr);
+        min-height: 450px;
+      }
+      .chatlist {
+        border-right: 1px solid var(--line);
+        padding-right: 9px;
+      }
+      .chatlist button {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        text-align: left;
+        width: 100%;
+        padding: 11px 4px;
+        border-radius: 9px;
+        font-size: 12px;
+      }
+      .chatlist button.active {
+        background: var(--accent);
+      }
+      .chatbody {
+        padding-left: 15px;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .bubble {
+        background: var(--soft);
+        border-radius: 13px;
+        padding: 9px 12px;
+        max-width: 85%;
+        align-self: flex-start;
+        margin-bottom: 10px;
+        overflow-wrap: anywhere;
+      }
+      .bubble.mine {
+        background: var(--accent);
+        align-self: flex-end;
+      }
+      .chatmessages {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 300px;
+        padding: 10px 0;
+      }
+      .chatinput {
+        display: flex;
+        gap: 8px;
+      }
+      .chatinput input,
+      .field {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--soft);
+        padding: 10px;
+        color: var(--ink);
+        width: 100%;
+        min-width: 0;
+      }
+      .notice {
+        display: flex;
+        gap: 12px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--line);
+        align-items: center;
+      }
+      .notice:last-child {
+        border: 0;
+      }
+      .notice strong {
+        font-size: 13px;
+      }
+      .notice p {
+        margin: 0;
+      }
+      .setting {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 13px 0;
+        border-bottom: 1px solid var(--line);
+        gap: 10px;
+      }
+      .setting input {
+        accent-color: #176b51;
+      }
+      .metricgrid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+      }
+      .metric {
+        background: var(--soft);
+        padding: 16px;
+        border-radius: 12px;
+      }
+      .metric b {
+        font-size: 27px;
+        display: block;
+      }
+      .empty {
+        padding: 38px 12px;
+        text-align: center;
+        color: var(--muted);
+      }
+      .modal {
+        border: 1px solid var(--line);
+        border-radius: 19px;
+        background: var(--surface);
+        color: var(--ink);
+        padding: 22px;
+        width: min(530px, calc(100% - 30px));
+        max-height: 90dvh;
+        overflow: auto;
+        box-shadow: 0 25px 75px #0003;
+      }
+      .modal::backdrop {
+        background: #10251d80;
+        backdrop-filter: blur(3px);
+      }
+      .modal h2 {
+        margin: 0;
+        font-size: 20px;
+      }
+      .modal textarea {
+        display: block;
+        width: 100%;
+        resize: vertical;
+        min-height: 120px;
+        margin: 15px 0;
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: var(--ink);
+        padding: 12px;
+        border-radius: 12px;
+      }
+      .modal label {
+        font-size: 12px;
+        font-weight: 700;
+        display: block;
+        margin-bottom: 8px;
+      }
+      .modal select {
+        background: var(--soft);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 8px;
+      }
+      .modalfoot {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 16px;
+      }
+      .toast {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #183c30;
+        color: white;
+        padding: 12px 20px;
+        border-radius: 12px;
+        z-index: 50;
+        box-shadow: 0 8px 30px #0003;
+        max-width: 90%;
+        font-size: 13px;
+      }
+      .commentbox {
+        padding: 0 17px 15px;
+      }
+      .commentbox p {
+        margin: 5px 0 10px;
+      }
+      .commentbox form {
+        display: flex;
+        gap: 8px;
+      }
+      .prototype {
+        font-size: 10px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--muted);
+        border: 1px solid var(--line);
+        padding: 4px 8px;
+        border-radius: 20px;
+        white-space: nowrap;
+      }
+      .prototype:before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #c78948;
+      }
+      .hidden {
+        display: none !important;
+      }
+      @media (min-width: 1400px) {
+        .layout {
+          grid-template-columns: 238px minmax(0, 680px) 320px;
+          gap: 30px;
+        }
+      }
+      @media (max-width: 1120px) {
+        .layout {
+          grid-template-columns: 76px minmax(0, 650px) 280px;
+          gap: 17px;
+          padding: 0 17px;
+        }
+        .side {
+          padding-right: 9px;
+        }
+        .brand {
+          justify-content: center;
+          padding: 0;
+        }
+        .brandname,
+        .tagline,
+        .navlabel,
+        .nav button span,
+        .account .identity,
+        .account > button,
+        .create span {
+          display: none;
+        }
+        .nav {
+          margin-top: 33px;
+        }
+        .nav button {
+          justify-content: center;
+          padding: 11px;
+        }
+        .create {
+          padding: 10px;
+          margin: 20px 0;
+        }
+        .account {
+          justify-content: center;
+        }
+        .right .card {
+          padding: 14px;
+        }
+      }
+      @media (max-width: 850px) {
+        .layout {
+          grid-template-columns: 76px minmax(0, 650px);
+          justify-content: center;
+        }
+        .right {
+          display: none;
+        }
+      }
+      @media (max-width: 600px) {
+        .layout {
+          display: block;
+          padding: 0 12px;
+          max-width: 540px;
+        }
+        .side {
+          display: none;
+        }
+        .main {
+          padding: 13px 0 90px;
+        }
+        .mobilebrand {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 14px 2px 8px;
+        }
+        .mobilebrand .brand {
+          font-size: 22px;
+          justify-content: start;
+        }
+        .mobilebrand .logo {
+          width: 34px;
+          height: 34px;
+          border-radius: 11px;
+        }
+        .header {
+          margin: 13px 2px 15px;
+        }
+        .header h1 {
+          font-size: 24px;
+        }
+        .header .small {
+          font-size: 11px;
+        }
+        .header .header-actions {
+          display: none;
+        }
+        .eyebrow {
+          font-size: 9px;
+        }
+        .stories {
+          padding: 13px 12px 10px;
+        }
+        .storyrow {
+          gap: 11px;
+        }
+        .story {
+          width: 60px;
+        }
+        .avatar.big {
+          width: 54px;
+          height: 54px;
+        }
+        .composer {
+          padding: 12px;
+        }
+        .composeactions button:not(.primary) {
+          font-size: 10px;
+          gap: 4px;
+        }
+        .composeactions .primary {
+          padding: 7px 12px;
+        }
+        .composeactions .ico {
+          width: 16px;
+          height: 16px;
+        }
+        .card {
+          border-radius: 14px;
+          margin-bottom: 12px;
+        }
+        .posthead {
+          padding: 13px 12px 7px;
+        }
+        .posttext {
+          padding: 0 12px 11px;
+          font-size: 13px;
+        }
+        .art {
+          margin: 0 12px;
+          aspect-ratio: 1.56;
+        }
+        .stats {
+          padding: 9px 12px 6px;
+        }
+        .actions {
+          margin: 0 12px;
+          gap: 2px;
+        }
+        .actions button {
+          font-size: 11px;
+          gap: 4px;
+          padding: 5px 0;
+        }
+        .actions .ico {
+          width: 18px;
+          height: 18px;
+        }
+        .feedtabs {
+          margin: 17px 0 12px;
+          gap: 17px;
+          font-size: 12px;
+        }
+        .mobilebar {
+          display: flex;
+          position: fixed;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          z-index: 20;
+          background: var(--surface);
+          border-top: 1px solid var(--line);
+          justify-content: space-around;
+          padding: 8px 0 max(9px, env(safe-area-inset-bottom));
+        }
+        .mobilebar button {
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+          align-items: center;
+          justify-content: center;
+          min-width: 48px;
+          min-height: 43px;
+          font-size: 10px;
+          color: var(--muted);
+        }
+        .mobilebar button.active {
+          color: var(--primary);
+          font-weight: 750;
+        }
+        .mobilebar .ico {
+          width: 22px;
+          height: 22px;
+        }
+        .mobilebar .new .ico {
+          background: #176b51;
+          color: #fff;
+          width: 33px;
+          height: 33px;
+          border-radius: 10px;
+          padding: 6px;
+        }
+        .prototype {
+          font-size: 9px;
+        }
+        .toast {
+          bottom: 82px;
+        }
+        .chatlayout {
+          grid-template-columns: 95px minmax(0, 1fr);
+        }
+        .chatlist .avatar {
+          display: none;
+        }
+        .chatbody {
+          padding-left: 9px;
+        }
+        .contentcard {
+          padding: 13px;
+        }
+        .chatinput .primary {
+          padding: 9px;
+        }
+        .header .prototype {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="side">
+        <div class="brand" id="brand"></div>
+        <div class="tagline">A little closer, every day.</div>
+        <div class="navlabel">DISCOVER</div>
+        <nav class="nav" id="nav"></nav>
+        <button
+          class="primary create"
+          onclick="openComposer()"
+          id="create"
+        ></button>
+        <div class="account">
+          <div class="avatar" style="--av: #c7dfd1">AS</div>
+          <div class="identity">
+            <strong>Alex Shah</strong>
+            <div class="small">@alex.designs</div>
+          </div>
+          <button
+            aria-label="Settings"
+            onclick="go('Settings')"
+            id="accountSettings"
+          ></button>
+        </div>
+      </aside>
+      <main class="main" id="main">
+        <div class="mobilebrand">
+          <div class="brand" id="mobilebrand"></div>
+          <div class="header-actions">
+            <button
+              class="iconbtn"
+              aria-label="Change theme"
+              onclick="theme()"
+              data-icon="moon"
+            ></button
+            ><button
+              class="iconbtn"
+              aria-label="Notifications"
+              onclick="go('Notifications')"
+              data-icon="bell"
+            ></button>
+          </div>
+        </div>
+        <div class="header" id="header"></div>
+        <div id="view"></div>
+      </main>
+      <aside class="right">
+        <form
+          class="searchbar"
+          onsubmit="
+            event.preventDefault();
+            go('Explore');
+            renderExplore(this.querySelector('input').value);
+          "
+        >
+          <span data-icon="search"></span
+          ><input
+            aria-label="Search ConnectLoop"
+            placeholder="Search anything..."
+          />
+        </form>
+        <div class="card">
+          <div class="sectionhead">
+            <h2>Who to follow</h2>
+            <button class="link" onclick="go('Explore')">View all</button>
+          </div>
+          <div id="suggestions"></div>
+        </div>
+        <div class="card">
+          <div class="sectionhead">
+            <h2>Trending now</h2>
+            <span class="small">Today</span>
+          </div>
+          <div id="trends"></div>
+        </div>
+        <div class="card banner">
+          <div class="orbit"></div>
+          <h2>Good things grow together.</h2>
+          <p>
+            Find your people, share your moments and make meaningful
+            connections.
+          </p>
+          <button class="link" onclick="go('Explore')">
+            Discover your community →
+          </button>
+        </div>
+        <div class="footer">
+          ConnectLoop · Privacy · Community guidelines<br />Design preview ·
+          Fictional demo content
+        </div>
+      </aside>
+    </div>
+    <nav class="mobilebar" id="mobilebar" aria-label="Mobile navigation"></nav>
+    <dialog class="modal" id="modal"></dialog>
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script>
+      const paths = {
+        home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+        compass:
+          '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+        search: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/>',
+        video:
+          '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/>',
+        message:
+          '<path d="M20 11.5a8 8 0 0 1-8.5 8A9 9 0 0 1 8 19l-5 2 1.5-5A8 8 0 1 1 20 11.5Z"/><path d="M8 12h8"/>',
+        bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4"/>',
+        bookmark: '<path d="M6 4h12v17l-6-4-6 4z"/>',
+        user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+        settings:
+          '<circle cx="12" cy="12" r="3"/><path d="m10 3 4 0 1 3 3 1 3 2-1 4-2 1-1 3-3 3h-4l-1-3-3-1-3-2 1-4 2-1 1-3z"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        moon: '<path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+        image:
+          '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 4 4 3-3 6 6"/>',
+        chart: '<path d="M4 20h16M7 16v-5m5 5V5m5 11V8"/>',
+        heart:
+          '<path d="M20.8 8.8c0 4.3-8.8 10-8.8 10s-8.8-5.7-8.8-10a4.7 4.7 0 0 1 8.8-2.2 4.7 4.7 0 0 1 8.8 2.2Z"/>',
+        share: '<path d="m14 4 7 7-7 7v-5c-5 0-8 2-11 5 1-6 4-10 11-10z"/>',
+        more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+        arrow: '<path d="m9 5 7 7-7 7"/>',
+        filter: '<path d="M4 6h16M7 12h10m-7 6h4"/>',
+        close: '<path d="m6 6 12 12M18 6 6 18"/>',
+        send: '<path d="m3 3 18 9-18 9 4-9zM7 12h14"/>',
+        shield:
+          '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+        check: '<path d="m5 12 4 4L19 6"/>',
+      };
+      const I = (n) =>
+        `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths[n] || paths.more}</svg>`;
+      const brand = `<div class="logo"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M13 9h-2a7 7 0 0 0 0 14h3a7 7 0 0 0 7-7M19 23h2a7 7 0 0 0 0-14h-3a7 7 0 0 0-7 7"/></svg></div><span class="brandname">ConnectLoop<span style="color:var(--primary)">.</span></span>`;
+      document.querySelector("#brand").innerHTML = brand;
+      document.querySelector("#mobilebrand").innerHTML = brand.replace(
+        'class="brandname"',
+        "",
+      );
+      document.querySelector("#create").innerHTML =
+        I("plus") + "<span>Create post</span>";
+      document.querySelector("#accountSettings").innerHTML = I("more");
+      document
+        .querySelectorAll("[data-icon]")
+        .forEach((e) => (e.innerHTML = I(e.dataset.icon)));
+      const people = [
+        { n: "Maya Kapoor", u: "maya.creates", a: "MK", c: "#f2d6bb" },
+        { n: "Arjun Mehta", u: "arjun.travels", a: "AM", c: "#cbdcc4" },
+        { n: "Zoya Khan", u: "zoya.studio", a: "ZK", c: "#e9d5ea" },
+        { n: "Neel Patel", u: "neel.frames", a: "NP", c: "#d6e0ef" },
+        { n: "Ishita Rao", u: "ishita.design", a: "IR", c: "#f5dfb0" },
+        { n: "Rohan Das", u: "rohan.codes", a: "RD", c: "#b9ded8" },
+        { n: "Tara Sen", u: "tara.notes", a: "TS", c: "#e5c7c4" },
+      ];
+      const me = { n: "Alex Shah", u: "alex.designs", a: "AS", c: "#c7dfd1" };
+      const av = (p, size = "") =>
+        `<div class="avatar ${size}" style="--av:${p.c}">${p.a}</div>`;
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (x) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[x],
+        );
+      const navs = [
+        ["Home", "home"],
+        ["Explore", "compass"],
+        ["Reels", "video"],
+        ["Messages", "message"],
+        ["Notifications", "bell"],
+        ["Bookmarks", "bookmark"],
+        ["Profile", "user"],
+        ["Settings", "settings"],
+        ["Admin preview", "shield"],
+      ];
+      let page = "Home",
+        tab = "For you",
+        followed = new Set(),
+        liked = new Set(),
+        saved = new Set(),
+        openComments = new Set(),
+        activeChat = 0,
+        unread = true,
+        privateAccount = false;
+      let posts = [
+        {
+          id: 1,
+          p: people[1],
+          time: "2 hours ago",
+          text: "A reminder to slow down and take the scenic route. 🌿\nSome places feel like a deep breath.",
+          tags: "#WeekendEscape  #NatureLovers",
+          art: "mountain",
+          likes: 248,
+          comments: 24,
+        },
+        {
+          id: 2,
+          p: people[0],
+          time: "4 hours ago",
+          text: "Finally finished my little workspace refresh! A few plants, a sketchbook, and a fresh perspective. What inspires your best work?",
+          tags: "#CreativeLife  #DeskSetup",
+          art: "studio",
+          likes: 126,
+          comments: 12,
+        },
+        {
+          id: 3,
+          p: people[5],
+          time: "6 hours ago",
+          text: "Small wins count. Shipped my first full-stack side project today! What are you building this week?",
+          tags: "#BuildInPublic  #DeveloperLife",
+          likes: 86,
+          comments: 8,
+        },
+      ];
+      let comments = {
+        1: ["The colours are so peaceful!", "Adding this to my weekend list."],
+        2: ["Love this setup."],
+        3: ["Congratulations!"],
+      };
+      let chatData = [
+        [
+          "Hey! Have you seen the new community challenge?",
+          "Yes, it looks exciting!",
+          "Let’s share what we’re working on.",
+        ],
+        ["Loved your latest post!"],
+        ["Hey, how is your project going?"],
+      ];
+      function art(type) {
+        if (type === "studio")
+          return `<div class="art"><svg viewBox="0 0 600 300" xmlns="http://www.w3.org/2000/svg"><rect width="600" height="300" fill="#e7d6bd"/><rect x="44" y="20" width="188" height="180" rx="5" fill="#b2c7b0"/><rect x="55" y="31" width="166" height="158" fill="#eaf0dc"/><path d="M138 31v158M55 110h166" stroke="#b2c7b0" stroke-width="6"/><path d="M0 230h600v70H0" fill="#ac7953"/><rect x="245" y="76" width="235" height="147" rx="12" fill="#34453d"/><rect x="256" y="87" width="213" height="122" rx="5" fill="#f3f4e7"/><path d="M275 112h77v12h-77m0 15h155v7H275m0 11h122v7H275m0 11h140v7H275" fill="#7da08b"/><path d="M335 223v14h55v-14" fill="#34453d"/><ellipse cx="90" cy="231" rx="34" ry="9" fill="#866245"/><path d="M67 193h47l-5 39H73z" fill="#bc785a"/><path d="M91 193q-35-78-45-48 0 24 45 48m0 0q40-87 48-50-2 28-48 50m0 0q-5-90 12-80 17 15-12 80" fill="#42704b"/><rect x="500" y="207" width="38" height="26" rx="6" fill="#e9e8d8"/><path d="M538 213h10v12h-10" stroke="#e9e8d8" stroke-width="5" fill="none"/><rect x="160" y="235" width="90" height="16" rx="2" fill="#f0e5d1" transform="rotate(-8 160 235)"/></svg><span class="art-label">The creative corner</span></div>`;
+        return `<div class="art"><svg viewBox="0 0 640 310" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#bdd7d0"/><stop offset="1" stop-color="#f2e7c6"/></linearGradient><linearGradient id="water" x2="0" y2="1"><stop stop-color="#8da99c"/><stop offset="1" stop-color="#3e7464"/></linearGradient></defs><rect width="640" height="310" fill="url(#sky)"/><circle cx="475" cy="66" r="37" fill="#f7efcd"/><path d="M0 162 105 60 158 119 218 42 320 158 408 61 525 151 594 80 640 135V220H0Z" fill="#a7b8b2"/><path d="M110 67 126 87 116 84 105 99 95 84 86 85 105 60M218 42l41 47-26-7-14 13-16-13-17 3Z M408 61l35 39-25-7-13 9-11-13-12 1Z" fill="#e8eae0"/><path d="M0 177 82 105 171 181 258 105 380 196 495 126 640 180V227H0Z" fill="#688d83"/><path d="M0 201 96 156 180 204 310 172 411 215 525 165 640 201V250H0Z" fill="#456d61"/><rect y="205" width="640" height="105" fill="url(#water)"/><path d="M147 229h165m90-8h123m-301 23h220m-110 24h170M76 255h100m225 27h90" stroke="#d6e4ce" stroke-width="2" opacity=".4"/><path d="M0 223q97-29 173 22T318 310H0Z" fill="#244f40"/><path d="M640 209q-114-18-170 30t-49 71h219Z" fill="#2e5c49"/><g fill="#1e4638"><path d="M35 112 10 190h16L2 231h65L43 190h16zM87 143l-23 61h13l-22 36h65l-23-36h13zM588 106l-30 86h19l-28 54h78l-29-54h19zM542 147l-22 60h14l-21 39h60l-21-39h14z"/></g><path d="M0 282q60-21 122 28H0Z" fill="#163c30"/><path d="M640 278q-56-15-98 32h98Z" fill="#183e31"/></svg><span class="art-label">Field notes / 01</span></div>`;
+      }
+      function toast(s) {
+        const t = document.querySelector("#toast");
+        t.textContent = s;
+        t.classList.remove("hidden");
+        clearTimeout(window.tt);
+        window.tt = setTimeout(() => t.classList.add("hidden"), 2400);
+      }
+      function theme() {
+        document.body.classList.toggle("dark");
+        document
+          .querySelectorAll('[data-icon="moon"]')
+          .forEach(
+            (e) =>
+              (e.innerHTML = I(
+                document.body.classList.contains("dark") ? "sun" : "moon",
+              )),
+          );
+        renderHeader();
+      }
+      function renderNav() {
+        document.querySelector("#nav").innerHTML = navs
+          .map(
+            ([n, i]) =>
+              `<button class="${page === n ? "active" : ""}" onclick="go('${n}')" aria-label="${n}">${I(i)}<span>${n}</span>${n === "Messages" ? '<span class="count">3</span>' : n === "Notifications" && unread ? '<span class="count">2</span>' : ""}</button>`,
+          )
+          .join("");
+        document.querySelector("#mobilebar").innerHTML = [
+          ["Home", "home"],
+          ["Explore", "compass"],
+          ["Create", "plus"],
+          ["Messages", "message"],
+          ["Profile", "user"],
+        ]
+          .map(
+            ([n, i]) =>
+              `<button class="${page === n ? "active" : ""} ${n === "Create" ? "new" : ""}" onclick="${n === "Create" ? "openComposer()" : `go('${n}')`}" aria-label="${n}">${I(i)}<span>${n}</span></button>`,
+          )
+          .join("");
+      }
+      function renderHeader() {
+        const desc = {
+          Home: "Here’s what’s happening in your circle.",
+          Explore: "Find fresh ideas and interesting people.",
+          Reels: "Short stories, big inspiration.",
+          Messages: "Keep the conversation going.",
+          Notifications: "Stay in the loop.",
+          Bookmarks: "Your favorite moments, all in one place.",
+          Profile: "Your space, your story.",
+          Settings: "Make ConnectLoop work for you.",
+          "Admin preview": "Illustrative moderation and operations workspace.",
+        };
+        document.querySelector("#header").innerHTML =
+          `<div><div class="eyebrow">Your social space</div><h1>${page === "Home" ? "Good morning, Alex!" : page}</h1><div class="small">${desc[page]}</div></div><div class="header-actions"><span class="prototype">Design preview</span><button class="iconbtn" aria-label="Change theme" onclick="theme()">${I(document.body.classList.contains("dark") ? "sun" : "moon")}</button><button class="iconbtn" aria-label="Notifications" onclick="go('Notifications')">${I("bell")}${unread ? '<span class="dot"></span>' : ""}</button></div>`;
+      }
+      function renderRight() {
+        document.querySelector("#suggestions").innerHTML = people
+          .slice(2, 5)
+          .map(
+            (p, i) =>
+              `<div class="person">${av(p)}<div><strong>${p.n}</strong><div class="small">@${p.u}</div></div><button class="follow" onclick="toggleFollow(${i + 2})">${followed.has(i + 2) ? "Following" : "Follow"}</button></div>`,
+          )
+          .join("");
+        document.querySelector("#trends").innerHTML = [
+          ["DesignWeek", "2.4k posts"],
+          ["BuildInPublic", "1.8k posts"],
+          ["WeekendEscape", "986 posts"],
+        ]
+          .map(
+            ([n, d]) =>
+              `<button class="trend" style="width:100%;text-align:left;padding:0" onclick="go('Explore');renderExplore('${n}')"><span class="trend-icon">#</span><div><strong>#${n}</strong><span class="small">${d}</span></div><span class="arrow">${I("arrow")}</span></button>`,
+          )
+          .join("");
+      }
+      function toggleFollow(i) {
+        if (followed.has(i)) followed.delete(i);
+        else followed.add(i);
+        renderRight();
+        if (page === "Explore") renderExplore();
+        toast(
+          followed.has(i)
+            ? "Following " + people[i].n
+            : "Unfollowed " + people[i].n,
+        );
+      }
+      function postHTML(p) {
+        return `<article class="card post"><div class="posthead">${av(p.p)}<div class="who"><strong>${esc(p.p.n)}</strong> <span class="small">@${esc(p.p.u)}</span><div class="meta">${p.time} · Public</div></div><button aria-label="Post options" onclick="postOptions(${p.id})">${I("more")}</button></div><div class="posttext"><p>${esc(p.text)}</p>${p.tags ? `<span class="hash">${esc(p.tags)}</span>` : ""}</div>${p.art ? art(p.art) : ""}<div class="stats"><span>${p.likes + (liked.has(p.id) ? 1 : 0)} likes</span><span>${p.comments + (comments[p.id]?.length || 0) - (p.id === 1 ? 2 : p.id === 2 || p.id === 3 ? 1 : 0)} comments</span></div><div class="actions"><button class="${liked.has(p.id) ? "selected" : ""}" onclick="toggleLike(${p.id})" aria-pressed="${liked.has(p.id)}">${I("heart")} Like</button><button onclick="toggleComments(${p.id})">${I("message")} Comment</button><button onclick="sharePost(${p.id})">${I("share")} Share</button><button class="${saved.has(p.id) ? "saved" : ""}" onclick="toggleSave(${p.id})" aria-pressed="${saved.has(p.id)}">${I("bookmark")} Save</button></div>${openComments.has(p.id) ? `<div class="commentbox">${(comments[p.id] || []).map((c) => `<p class="small">${esc(c)}</p>`).join("")}<form onsubmit="event.preventDefault();addComment(${p.id},this)"><input class="field" aria-label="Comment" placeholder="Write a comment" required maxlength="400"><button class="primary">${I("send")}</button></form></div>` : ""}</article>`;
+      }
+      function renderHome() {
+        const list =
+          tab === "Following"
+            ? posts.filter(
+                (p) => p.p === me || followed.has(people.indexOf(p.p)),
+              )
+            : posts;
+        document.querySelector("#view").innerHTML =
+          `<section class="card stories"><div class="sectionhead"><h2>Stories</h2><button class="link" onclick="showStory(0)">Watch stories ${I("arrow")}</button></div><div class="storyrow"><button class="story" onclick="openComposer()"><span class="ring own">${av(me, "big")}<span class="plus">+</span></span><span>Your story</span></button>${people
+            .slice(0, 6)
+            .map(
+              (p, i) =>
+                `<button class="story" onclick="showStory(${i})"><span class="ring">${av(p, "big")}</span><span>${p.n.split(" ")[0]}</span></button>`,
+            )
+            .join(
+              "",
+            )}</div></section><section class="card composer"><div class="composehead">${av(me)}<button class="placeholder" onclick="openComposer()">What's on your mind, Alex?</button></div><div class="composeactions"><button onclick="openComposer('Photo')">${I("image")} Photo</button><button onclick="openComposer('Video')">${I("video")} Video</button><button onclick="openComposer('Poll')">${I("chart")} Poll</button><button class="primary" onclick="openComposer()">Post</button></div></section><div class="feedtabs"><button class="${tab === "For you" ? "active" : ""}" onclick="tab='For you';renderHome()">For you</button><button class="${tab === "Following" ? "active" : ""}" onclick="tab='Following';renderHome()">Following</button><span class="filter">${I("filter")} Latest</span></div>${list.length ? list.map(postHTML).join("") : '<div class="card empty">Follow accounts to fill this feed.</div>'}`;
+      }
+      function go(n) {
+        page = n;
+        renderNav();
+        renderHeader();
+        renderView();
+        window.scrollTo({ top: 0 });
+      }
+      function renderView() {
+        if (page === "Home") renderHome();
+        else if (page === "Explore") renderExplore();
+        else if (page === "Bookmarks")
+          document.querySelector("#view").innerHTML =
+            posts
+              .filter((p) => saved.has(p.id))
+              .map(postHTML)
+              .join("") ||
+            '<div class="card empty">Save posts from your feed to see them here.</div>';
+        else if (page === "Profile") renderProfile();
+        else if (page === "Messages") renderChat();
+        else if (page === "Notifications") renderNotifications();
+        else if (page === "Settings") renderSettings();
+        else if (page === "Reels")
+          document.querySelector("#view").innerHTML =
+            '<div class="card contentcard"><h2>Reels layout concept</h2><p class="small">Video playback and uploads are planned for the backend phase. This preview demonstrates media discovery.</p>' +
+            art("mountain") +
+            "<p>Weekend moments · @arjun.travels</p></div>";
+        else renderAdmin();
+      }
+      function renderExplore(q = "") {
+        q = q.toLowerCase();
+        let results = posts.filter((p) =>
+          (p.text + " " + p.tags + " " + p.p.n).toLowerCase().includes(q),
+        );
+        document.querySelector("#view").innerHTML =
+          `<div class="card contentcard"><form class="searchbar" onsubmit="event.preventDefault();renderExplore(this.querySelector('input').value)">${I("search")}<input aria-label="Search" placeholder="Search people, posts or hashtags" value="${esc(q)}"><button class="link">Search</button></form><h2>Discover people</h2>${
+            people
+              .map((p, i) => ({ p, i }))
+              .filter(({ p }) => (p.n + " " + p.u).toLowerCase().includes(q))
+              .map(
+                ({ p, i }) =>
+                  `<div class="person">${av(p)}<div><strong>${p.n}</strong><span class="small">@${p.u}</span></div><button class="follow" onclick="toggleFollow(${i})">${followed.has(i) ? "Following" : "Follow"}</button></div>`,
+              )
+              .join("") || '<p class="small">No matching people.</p>'
+          }</div><h2 style="font-size:17px">Discover posts</h2>${results.map(postHTML).join("") || '<div class="card empty">No matching posts.</div>'}`;
+      }
+      function renderProfile() {
+        document.querySelector("#view").innerHTML =
+          `<div class="card contentcard"><div class="cover"></div><div class="profiletop">${av(me)}<button class="follow" onclick="go('Settings')">Edit profile</button></div><div class="profilebio"><h2>Alex Shah</h2><div class="small">@alex.designs</div><p>Building little things on the internet. Design, code, coffee.</p><div class="numbers"><span><strong>${posts.filter((p) => p.p === me).length}</strong> posts</span><span><strong>128</strong> followers</span><span><strong>${followed.size}</strong> following</span></div></div></div><h2 style="font-size:17px">Your posts</h2>${
+            posts
+              .filter((p) => p.p === me)
+              .map(postHTML)
+              .join("") ||
+            '<div class="card empty">Share your first post with your circle.</div>'
+          }`;
+      }
+      function renderChat() {
+        let p = people[activeChat];
+        document.querySelector("#view").innerHTML =
+          `<div class="card contentcard"><div class="chatlayout"><div class="chatlist">${people
+            .slice(0, 3)
+            .map(
+              (x, i) =>
+                `<button class="${i === activeChat ? "active" : ""}" onclick="activeChat=${i};renderChat()">${av(x, "tiny")}<span>${x.n.split(" ")[0]}</span></button>`,
+            )
+            .join(
+              "",
+            )}</div><div class="chatbody"><div class="person">${av(p)}<div><strong>${p.n}</strong><span class="small">Demo conversation · local only</span></div></div><div class="chatmessages">${chatData[activeChat].map((m, i) => `<div class="bubble ${i % 2 ? "mine" : ""}">${esc(m)}</div>`).join("")}</div><form class="chatinput" onsubmit="event.preventDefault();sendMessage(this)"><input aria-label="Message" class="field" placeholder="Type a message" required maxlength="500"><button class="primary" aria-label="Send">${I("send")}</button></form></div></div></div>`;
+      }
+      function sendMessage(f) {
+        let v = f.querySelector("input").value.trim();
+        if (!v) return;
+        chatData[activeChat].push(v);
+        renderChat();
+        toast("Added to local demo conversation");
+      }
+      function renderNotifications() {
+        document.querySelector("#view").innerHTML =
+          `<div class="card contentcard"><div class="sectionhead"><h2>Activity</h2><button class="link" onclick="unread=false;renderNav();renderHeader();renderNotifications()">Mark all read</button></div>${["liked your post", "started following you", "mentioned you in a comment"].map((s, i) => `<div class="notice">${av(people[i])}<div style="flex:1"><p><strong>${people[i].n}</strong> ${s}.</p><span class="small">${i + 1}h ago</span></div>${unread && i < 2 ? '<span style="width:8px;height:8px;border-radius:50%;background:var(--primary)"></span>' : ""}</div>`).join("")}</div>`;
+      }
+      function renderSettings() {
+        document.querySelector("#view").innerHTML =
+          `<div class="card contentcard"><h2>Account & privacy</h2><div class="setting"><div><b>Private account</b><div class="small">Only approved followers can see private posts in the future app.</div></div><input aria-label="Private account" type="checkbox" ${privateAccount ? "checked" : ""} onchange="privateAccount=this.checked;toast('Local preference changed')"></div><div class="setting"><div><b>Dark appearance</b><div class="small">Switch the color scheme.</div></div><input type="checkbox" aria-label="Dark appearance" ${document.body.classList.contains("dark") ? "checked" : ""} onchange="theme()"></div><div class="setting"><div><b>Admin design</b><div class="small">Illustrative screen; no access to real data.</div></div><button class="follow" onclick="go('Admin preview')">Open</button></div><div class="setting"><div><b>Bookmarks</b><div class="small">View local saved posts.</div></div><button class="follow" onclick="go('Bookmarks')">Open</button></div></div>`;
+      }
+      function renderAdmin() {
+        document.querySelector("#view").innerHTML =
+          `<div class="card contentcard"><h2>Platform overview</h2><p class="small">Illustrative figures, not live database statistics.</p><div class="metricgrid">${[
+            ["Users", "50"],
+            ["Posts", "150"],
+            ["Pending reports", "4"],
+            ["Conversations", "10"],
+          ]
+            .map(
+              ([n, v]) =>
+                `<div class="metric"><span class="small">${n}</span><b>${v}</b></div>`,
+            )
+            .join(
+              "",
+            )}</div></div><div class="card contentcard"><h2>Moderation queue</h2>${["Spam report", "Impersonation report", "Inappropriate content"].map((r, i) => `<div class="setting"><div><b>${r}</b><div class="small">Demo report CL-00${i + 1}</div></div><button class="follow" onclick="toast('Review workflow shown in architecture plan')">Review</button></div>`).join("")}</div>`;
+      }
+      const modal = document.querySelector("#modal");
+      function openComposer(type = "Text") {
+        modal.innerHTML = `<div class="sectionhead"><h2>Create a post</h2><button class="iconbtn" aria-label="Close" onclick="modal.close()">${I("close")}</button></div><div class="person">${av(me)}<div><strong>${me.n}</strong><span class="small">Local design prototype</span></div></div><form onsubmit="event.preventDefault();publish(this)"><label for="post-type">Content type</label><select id="post-type"><option ${type === "Text" ? "selected" : ""}>Text</option><option ${type === "Photo" ? "selected" : ""}>Photo</option><option ${type === "Video" ? "selected" : ""}>Video</option><option ${type === "Poll" ? "selected" : ""}>Poll</option></select><textarea aria-label="Post text" required maxlength="1000" placeholder="Share something with your circle..."></textarea><p class="small">Text publishing is simulated locally. Media and poll uploads require backend implementation.</p><div class="modalfoot"><button type="button" class="follow" onclick="modal.close()">Cancel</button><button class="primary">Publish preview</button></div></form>`;
+        modal.showModal();
+      }
+      function publish(f) {
+        let t = f.querySelector("textarea").value.trim();
+        if (!t) return;
+        posts.unshift({
+          id: Date.now(),
+          p: me,
+          time: "Just now",
+          text: t,
+          tags: "",
+          likes: 0,
+          comments: 0,
+        });
+        modal.close();
+        tab = "For you";
+        go("Home");
+        toast("Post added to local preview");
+      }
+      function toggleLike(id) {
+        liked.has(id) ? liked.delete(id) : liked.add(id);
+        renderView();
+      }
+      function toggleSave(id) {
+        saved.has(id) ? saved.delete(id) : saved.add(id);
+        renderView();
+        toast(saved.has(id) ? "Saved to bookmarks" : "Removed from bookmarks");
+      }
+      function toggleComments(id) {
+        openComments.has(id) ? openComments.delete(id) : openComments.add(id);
+        renderView();
+      }
+      function addComment(id, f) {
+        let v = f.querySelector("input").value.trim();
+        if (!v) return;
+        (comments[id] ??= []).push(v);
+        renderView();
+      }
+      function sharePost(id) {
+        toast("Share preview only — public links will use the backend");
+      }
+      function showStory(i) {
+        const p = people[i % people.length];
+        modal.innerHTML = `<div class="sectionhead"><h2>${p.n.split(" ")[0]}’s story</h2><button class="iconbtn" aria-label="Close" onclick="modal.close()">${I("close")}</button></div><div style="height:4px;background:var(--accent);border-radius:4px;margin-bottom:12px"><div style="width:40%;height:4px;background:var(--primary);border-radius:4px"></div></div>${art(i % 2 ? "studio" : "mountain")}<p class="small">Illustrative story · local preview</p><div class="modalfoot"><button class="follow" onclick="showStory(${(i + people.length - 1) % people.length})">Previous</button><button class="primary" onclick="showStory(${(i + 1) % people.length})">Next story</button></div>`;
+        if (!modal.open) modal.showModal();
+      }
+      function postOptions(id) {
+        modal.innerHTML = `<div class="sectionhead"><h2>Post options</h2><button class="iconbtn" aria-label="Close" onclick="modal.close()">${I("close")}</button></div><div class="setting"><b>Save post</b><button class="follow" onclick="toggleSave(${id});modal.close()">Save / remove</button></div><div class="setting"><b>Report content</b><button class="follow" onclick="modal.close();toast('Report flow concept — no report submitted')">Report preview</button></div>`;
+        modal.showModal();
+      }
+      renderRight();
+      renderNav();
+      renderHeader();
+      renderView();
+    </script>
+  </body>
+</html>

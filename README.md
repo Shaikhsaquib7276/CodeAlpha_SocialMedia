@@ -6,15 +6,15 @@ A responsive full-stack social media application for the CodeAlpha internship pr
 
 ## Features
 
-| Module | Included |
-| --- | --- |
-| Account | Registration, login, logout, editable profile, avatar and cover, private/public accounts, follow requests, blocking |
-| Social feed | Text/image/video posts, edit/delete, likes, comments, bookmarks, hashtags, search, Discover/Following and optional interest-based feed |
-| Stories and reels | 24-hour text/image stories, highlights, story viewers, short videos, thumbnails |
-| Messaging | Direct and group chats, private image attachments in direct chats, edit/remove, opt-in typing and direct read receipts, group owner controls |
-| Calls | One-to-one WebRTC audio/video, accept/decline, microphone/camera controls, video-call screen sharing, invitation history |
-| Administration | Post/account reporting, moderation queue, database metrics, moderator/admin permissions and regular-account suspension |
-| UI | Responsive desktop/mobile layout, dark and light theme |
+| Module            | Included                                                                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account           | Registration, login, logout, editable profile, avatar and cover, private/public accounts, follow requests, blocking                          |
+| Social feed       | Text/image/video posts, edit/delete, likes, comments, bookmarks, hashtags, search, Discover/Following and optional interest-based feed       |
+| Stories and reels | 24-hour text/image stories, highlights, story viewers, short videos, thumbnails                                                              |
+| Messaging         | Direct and group chats, private image attachments in direct chats, edit/remove, opt-in typing and direct read receipts, group owner controls |
+| Calls             | One-to-one WebRTC audio/video, accept/decline, microphone/camera controls, video-call screen sharing, invitation history                     |
+| Administration    | Post/account reporting, moderation queue, database metrics, moderator/admin permissions and regular-account suspension                       |
+| UI                | Responsive desktop/mobile layout, dark and light theme                                                                                       |
 
 ## Quick start (Windows / VS Code)
 

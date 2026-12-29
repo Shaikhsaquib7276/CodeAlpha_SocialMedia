@@ -3,6 +3,7 @@
 React + TypeScript + Vite, Express + TypeScript, MongoDB/Mongoose. The approved green design is reused from Phase 1. The application contains no pretend API or local fake-auth fallback. The design reference in `docs/` is a separate prototype, not the application.
 
 ## What is included
+
 - npm workspaces; same-origin development proxy; production static frontend serving; MongoDB local Docker option; environment validation.
 - Registration, login, logout, Mongo-backed sessions, bcrypt password hashes, CSRF checks, basic rate limits and security headers.
 - Editable profiles, private accounts, follow/unfollow, approve/reject follow requests, block/unblock, people search.
@@ -10,6 +11,7 @@ React + TypeScript + Vite, Express + TypeScript, MongoDB/Mongoose. The approved 
 - Responsive navigation, dark/light theme, loading and error states. Actual API calls; no fake statistics.
 
 ## Phase 3 additions
+
 - Up to four JPEG/PNG/WebP images per post, validated and re-encoded by Sharp; 8 MB per original image; metadata removed by default; authenticated media delivery checks the post and owner on each request. Files are stored on private local disk, not Cloudinary.
 - Post search with MongoDB text index, normalized hashtags and post details. New post mentions notify eligible users. Old posts receive hashtags when edited (no automatic backfill).
 - SMTP verification on request and password recovery. Hashed, expiring, one-use tokens; password resets revoke prior sessions via a session version. Verification is not required for local registration.
@@ -17,6 +19,7 @@ React + TypeScript + Vite, Express + TypeScript, MongoDB/Mongoose. The approved 
 - Direct text conversations, persistent messages, conversation membership checks, blocked-account restrictions, cursor pagination and duplicate-send protection. Socket.IO transmits authenticated refresh signals only; REST retrieves content. Polling fallback when disconnected.
 
 ## Phase 4 additions
+
 - Text and image stories with server-enforced 24-hour expiry, optional highlights, per-story audience, protected media, unique viewer tracking, owner-only viewer listing and deletion. Expired non-highlight stories remain stored until cleaned up; no background cleanup worker is included.
 - Groups of 3–12 accounts at creation; invitees must mutually follow the creator. Group membership is checked for every request, and blocked/suspended member combinations deny access. Members can leave; no adding members after creation, invitation acceptance or group admin tools yet.
 - Persistent group messages, duplicate-send protection, cursor history and read-watermark counts. Socket.IO refresh signals with polling fallback. Receipts represent opened conversation history, not independently verified human reading. Receipt privacy toggles, delivery receipts, typing and presence are pending.
@@ -25,6 +28,7 @@ React + TypeScript + Vite, Express + TypeScript, MongoDB/Mongoose. The approved 
 **Status:** source implementation; 22 dependency-free tests passed (including 9 new Phase 4 policy tests). Dependency installation, full TypeScript type-check, build, real email, media processing, Socket.IO and database integration have NOT been verified. Do not publish this as a production service. npm DNS resolution failed in the development environment.
 
 ## Local setup (Windows / VS Code)
+
 1. Install Node.js 22+ and npm, and MongoDB Community Server or Docker Desktop. Alternatively use a dedicated development MongoDB Atlas cluster. Do not use a live production database.
 2. Open this folder in VS Code. In the terminal:
 
@@ -63,6 +67,7 @@ npm run dev
 Open http://127.0.0.1:5173. The API runs on port 4000, proxied through Vite. Register a new account; create a second account in a separate browser profile or incognito window to test follows and privacy. `/api/health` is available via the same proxy. Keep both processes running.
 
 ## Optional development data
+
 No seed data is needed; registration is open for local testing. For three fictional accounts and posts, add `ALLOW_DEV_SEED=yes` and `DEMO_PASSWORD=<your 12–72 byte password>` to `server/.env` on an isolated development database, then run `npm run seed`. Example login email `maya_creates@example.invalid`. Existing account passwords are not overwritten. Remove seed flags when done. Never seed a production database.
 
 ## Tests and production build
@@ -77,9 +82,11 @@ For a private staging smoke test (not public launch), configure a staging Mongo 
 After installing dependencies, retain the generated `package-lock.json` and commit it; it could not be produced here. Run `npm audit` and review results before release. The dependency ranges are proposed compatible versions, not a verified lockfile.
 
 ## API reference
+
 See `docs/API.md` and `docs/PHASE1-ARCHITECTURE.md`. The latter describes the intended full platform rather than the subset implemented here.
 
 ## Manual integration smoke test (not executed here)
+
 1. Run npm install, npm test and npm run build; review npm audit and fix problems before deployment.
 2. Create two accounts in separate browser profiles. Publish image-only and text/image posts. Copy the protected media URL into a third unauthenticated browser and expect 401; block the other user and expect 404 from their authenticated session.
 3. Search a new post by text and hashtag; mention a username in an accessible post and confirm notification visibility. Test an only-me post mentioning another account and expect no notification for that account.
@@ -88,6 +95,7 @@ See `docs/API.md` and `docs/PHASE1-ARCHITECTURE.md`. The latter describes the in
 6. With SMTP configured, request verification, confirm the link, then request password reset. Reuse the reset link and expect 400. Confirm previous authenticated sessions are denied after reset and login with the new password works. Check delivery and token expiry.
 
 ## Known limitations / next development
+
 - Full dependency install, type check, integration, socket, accessibility, security and browser tests still required. No dependency lockfile until npm install succeeds.
 - Cloudinary/S3 integration, video uploads, media cleanup, concurrent quota enforcement, custom image alt-text UI, image carousel viewer, profile/cover photo uploads remain pending. Disk files may remain after failed publishing, deleted posts and upload abandonment.
 - Group chats, attachments, typing indicators, delivery/read receipts, presence, last-seen, messaging privacy preferences, message requests, edit/delete messages, durable notifications/outbox and distributed sockets are pending. Current notifications are best-effort; retries after an unlike/unfollow do not create a new notification for the same actor and target.

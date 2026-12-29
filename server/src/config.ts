@@ -1,4 +1,43 @@
-import dotenv from 'dotenv';
-import {z} from 'zod';
+import dotenv from "dotenv";
+import { z } from "zod";
 dotenv.config();
-export const config=z.object({NODE_ENV:z.enum(['development','test','production']).default('development'),PORT:z.coerce.number().int().min(1).max(65535).default(4000),MONGODB_URI:z.string().min(1),SESSION_SECRET:z.string().min(32).refine(v=>!v.startsWith('replace-with')),TRUST_PROXY:z.enum(['0','1']).default('0'),APP_ORIGIN:z.string().url().refine(v=>{const u=new URL(v);return ['http:','https:'].includes(u.protocol)&&u.origin===v},'APP_ORIGIN must be an HTTP(S) origin without a trailing slash').default('http://127.0.0.1:5173'),SMTP_URL:z.string().optional(),MAIL_FROM:z.string().optional(),MEDIA_DIR:z.string().default('./data/media'),FFMPEG_PATH:z.string().min(1).default('ffmpeg'),FFPROBE_PATH:z.string().min(1).default('ffprobe'),CALL_STUN_URL:z.string().regex(/^stuns?:[^\s]+$/).optional(),CALL_TURN_URL:z.string().regex(/^turns?:[^\s]+$/).optional(),CALL_TURN_SECRET:z.string().min(24).optional()}).refine(v=>!!v.CALL_TURN_URL===!!v.CALL_TURN_SECRET,'Set both CALL_TURN_URL and CALL_TURN_SECRET, or neither').parse(process.env);
+export const config = z
+  .object({
+    NODE_ENV: z
+      .enum(["development", "test", "production"])
+      .default("development"),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    MONGODB_URI: z.string().min(1),
+    SESSION_SECRET: z
+      .string()
+      .min(32)
+      .refine((v) => !v.startsWith("replace-with")),
+    TRUST_PROXY: z.enum(["0", "1"]).default("0"),
+    APP_ORIGIN: z
+      .string()
+      .url()
+      .refine((v) => {
+        const u = new URL(v);
+        return ["http:", "https:"].includes(u.protocol) && u.origin === v;
+      }, "APP_ORIGIN must be an HTTP(S) origin without a trailing slash")
+      .default("http://127.0.0.1:5173"),
+    SMTP_URL: z.string().optional(),
+    MAIL_FROM: z.string().optional(),
+    MEDIA_DIR: z.string().default("./data/media"),
+    FFMPEG_PATH: z.string().min(1).default("ffmpeg"),
+    FFPROBE_PATH: z.string().min(1).default("ffprobe"),
+    CALL_STUN_URL: z
+      .string()
+      .regex(/^stuns?:[^\s]+$/)
+      .optional(),
+    CALL_TURN_URL: z
+      .string()
+      .regex(/^turns?:[^\s]+$/)
+      .optional(),
+    CALL_TURN_SECRET: z.string().min(24).optional(),
+  })
+  .refine(
+    (v) => !!v.CALL_TURN_URL === !!v.CALL_TURN_SECRET,
+    "Set both CALL_TURN_URL and CALL_TURN_SECRET, or neither",
+  )
+  .parse(process.env);

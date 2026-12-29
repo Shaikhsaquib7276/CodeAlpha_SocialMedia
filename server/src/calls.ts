@@ -1,150 +1,511 @@
-import {Router} from 'express';
-import mongoose,{Schema,Types} from 'mongoose';
-import {createHash,createHmac} from 'node:crypto';
-import {z} from 'zod';
-import rateLimit from 'express-rate-limit';
-import {auth,wrap,me,oid,objectId,HttpError,safeUser} from './http.js';
-import {Conversation,User,Follow,Block} from './models.js';
-import {config} from './config.js';
-import {RING_MS,LEASE_MS,HISTORY_MS,expired,side,ownsDevice,canTransition,canSignal} from './call-policy.mjs';
-const ref={type:Schema.Types.ObjectId,required:true};
-const schema=new Schema({
-  conversationId:ref,callerId:ref,calleeId:ref,kind:{type:String,enum:['audio','video'],required:true},
-  status:{type:String,enum:['ringing','accepted','declined','canceled','missed','ended','expired'],required:true},
-  live:{type:Boolean,default:true},callerKey:String,calleeKey:String,ringUntil:Date,callerUntil:Date,calleeUntil:Date,
-  acceptedAt:Date,endedAt:Date,offer:String,answer:String,purgeAt:{type:Date,required:true}
-},{timestamps:true});
-schema.index({conversationId:1,live:1},{unique:true,partialFilterExpression:{live:true}});
-schema.index({calleeId:1,live:1,_id:-1});
-schema.index({live:1,status:1,ringUntil:1});schema.index({live:1,status:1,callerUntil:1});schema.index({live:1,status:1,calleeUntil:1});
-schema.index({callerId:1,_id:-1});schema.index({calleeId:1,_id:-1});
-schema.index({purgeAt:1},{expireAfterSeconds:0});
-const Call=mongoose.model('Call',schema);
-export async function initCalls(){
-  await Call.init();await sweep({});
-  let running=false;
-  const timer=setInterval(async()=>{if(running)return;running=true;try{await sweep({})}catch{console.error('Call expiry cleanup failed')}finally{running=false}},15000);
+import { Router } from "express";
+import mongoose, { Schema, Types } from "mongoose";
+import { createHash, createHmac } from "node:crypto";
+import { z } from "zod";
+import rateLimit from "express-rate-limit";
+import { auth, wrap, me, oid, objectId, HttpError, safeUser } from "./http.js";
+import { Conversation, User, Follow, Block } from "./models.js";
+import { config } from "./config.js";
+import {
+  RING_MS,
+  LEASE_MS,
+  HISTORY_MS,
+  expired,
+  side,
+  ownsDevice,
+  canTransition,
+  canSignal,
+} from "./call-policy.mjs";
+const ref = { type: Schema.Types.ObjectId, required: true };
+const schema = new Schema(
+  {
+    conversationId: ref,
+    callerId: ref,
+    calleeId: ref,
+    kind: { type: String, enum: ["audio", "video"], required: true },
+    status: {
+      type: String,
+      enum: [
+        "ringing",
+        "accepted",
+        "declined",
+        "canceled",
+        "missed",
+        "ended",
+        "expired",
+      ],
+      required: true,
+    },
+    live: { type: Boolean, default: true },
+    callerKey: String,
+    calleeKey: String,
+    ringUntil: Date,
+    callerUntil: Date,
+    calleeUntil: Date,
+    acceptedAt: Date,
+    endedAt: Date,
+    offer: String,
+    answer: String,
+    purgeAt: { type: Date, required: true },
+  },
+  { timestamps: true },
+);
+schema.index(
+  { conversationId: 1, live: 1 },
+  { unique: true, partialFilterExpression: { live: true } },
+);
+schema.index({ calleeId: 1, live: 1, _id: -1 });
+schema.index({ live: 1, status: 1, ringUntil: 1 });
+schema.index({ live: 1, status: 1, callerUntil: 1 });
+schema.index({ live: 1, status: 1, calleeUntil: 1 });
+schema.index({ callerId: 1, _id: -1 });
+schema.index({ calleeId: 1, _id: -1 });
+schema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+const Call = mongoose.model("Call", schema);
+export async function initCalls() {
+  await Call.init();
+  await sweep({});
+  let running = false;
+  const timer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      await sweep({});
+    } catch {
+      console.error("Call expiry cleanup failed");
+    } finally {
+      running = false;
+    }
+  }, 15000);
   timer.unref();
 }
-export const callsRouter=Router();
-callsRouter.use('/calls',auth);
-const inviteLimit=rateLimit({windowMs:10*60*1000,limit:8,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.session.userId),message:{error:'Call invitation limit reached.'}});
-const client=z.string().uuid();
-const device=(sid:string,id:string)=>createHash('sha256').update(sid+':'+id).digest('hex');
-const pair=(id:Types.ObjectId)=>({$or:[{callerId:id},{calleeId:id}]});
-const liveFilter=(now:Date)=>({live:true,$or:[{status:'ringing',ringUntil:{$gt:now}},{status:'accepted',callerUntil:{$gt:now},calleeUntil:{$gt:now}}]});
-const clear={$unset:{offer:1,answer:1,callerKey:1,calleeKey:1,callerUntil:1,calleeUntil:1}};
-const finish=(status:string,now:Date)=>({$set:{status,live:false,endedAt:now},...clear});
-async function sweep(filter:Record<string,unknown>){
-  const now=new Date();
-  await Call.updateMany({$and:[filter,{live:true,status:'ringing',ringUntil:{$lte:now}}]},finish('missed',now));
-  await Call.updateMany({$and:[filter,{live:true,status:'accepted',$or:[{callerUntil:{$lte:now}},{calleeUntil:{$lte:now}}]}]},finish('expired',now));
+export const callsRouter = Router();
+callsRouter.use("/calls", auth);
+const inviteLimit = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.session.userId),
+  message: { error: "Call invitation limit reached." },
+});
+const client = z.string().uuid();
+const device = (sid: string, id: string) =>
+  createHash("sha256")
+    .update(sid + ":" + id)
+    .digest("hex");
+const pair = (id: Types.ObjectId) => ({
+  $or: [{ callerId: id }, { calleeId: id }],
+});
+const liveFilter = (now: Date) => ({
+  live: true,
+  $or: [
+    { status: "ringing", ringUntil: { $gt: now } },
+    {
+      status: "accepted",
+      callerUntil: { $gt: now },
+      calleeUntil: { $gt: now },
+    },
+  ],
+});
+const clear = {
+  $unset: {
+    offer: 1,
+    answer: 1,
+    callerKey: 1,
+    calleeKey: 1,
+    callerUntil: 1,
+    calleeUntil: 1,
+  },
+};
+const finish = (status: string, now: Date) => ({
+  $set: { status, live: false, endedAt: now },
+  ...clear,
+});
+async function sweep(filter: Record<string, unknown>) {
+  const now = new Date();
+  await Call.updateMany(
+    {
+      $and: [
+        filter,
+        { live: true, status: "ringing", ringUntil: { $lte: now } },
+      ],
+    },
+    finish("missed", now),
+  );
+  await Call.updateMany(
+    {
+      $and: [
+        filter,
+        {
+          live: true,
+          status: "accepted",
+          $or: [{ callerUntil: { $lte: now } }, { calleeUntil: { $lte: now } }],
+        },
+      ],
+    },
+    finish("expired", now),
+  );
 }
-async function permitted(a:Types.ObjectId,b:Types.ObjectId){
-  if(String(a)===String(b))return false;
-  const [active,block,follows]=await Promise.all([
-    User.countDocuments({_id:{$in:[a,b]},status:'active'}),
-    Block.exists({$or:[{blockerId:a,blockedId:b},{blockerId:b,blockedId:a}]}),
-    Follow.countDocuments({status:'accepted',$or:[{followerId:a,followingId:b},{followerId:b,followingId:a}]})
+async function permitted(a: Types.ObjectId, b: Types.ObjectId) {
+  if (String(a) === String(b)) return false;
+  const [active, block, follows] = await Promise.all([
+    User.countDocuments({ _id: { $in: [a, b] }, status: "active" }),
+    Block.exists({
+      $or: [
+        { blockerId: a, blockedId: b },
+        { blockerId: b, blockedId: a },
+      ],
+    }),
+    Follow.countDocuments({
+      status: "accepted",
+      $or: [
+        { followerId: a, followingId: b },
+        { followerId: b, followingId: a },
+      ],
+    }),
   ]);
-  return active===2&&!block&&follows===2;
+  return active === 2 && !block && follows === 2;
 }
-async function load(id:Types.ObjectId,viewer:Types.ObjectId,check=true){
-  await sweep({_id:id});
-  const call=await Call.findOne({_id:id,...pair(viewer)});
-  if(!call)throw new HttpError(404,'Call unavailable.');
-  if(check&&call.live&&(!await permitted(call.callerId,call.calleeId)||!await Conversation.exists({_id:call.conversationId,members:{$all:[call.callerId,call.calleeId]}})))throw new HttpError(404,'Call unavailable.');
+async function load(id: Types.ObjectId, viewer: Types.ObjectId, check = true) {
+  await sweep({ _id: id });
+  const call = await Call.findOne({ _id: id, ...pair(viewer) });
+  if (!call) throw new HttpError(404, "Call unavailable.");
+  if (
+    check &&
+    call.live &&
+    (!(await permitted(call.callerId, call.calleeId)) ||
+      !(await Conversation.exists({
+        _id: call.conversationId,
+        members: { $all: [call.callerId, call.calleeId] },
+      })))
+  )
+    throw new HttpError(404, "Call unavailable.");
   return call;
 }
-function view(c:any,viewer:Types.ObjectId){
-  return {id:String(c._id),conversationId:String(c.conversationId),kind:c.kind,status:c.status,direction:String(c.callerId)===String(viewer)?'outgoing':'incoming',createdAt:c.createdAt,acceptedAt:c.acceptedAt,endedAt:c.endedAt};
+function view(c: any, viewer: Types.ObjectId) {
+  return {
+    id: String(c._id),
+    conversationId: String(c.conversationId),
+    kind: c.kind,
+    status: c.status,
+    direction: String(c.callerId) === String(viewer) ? "outgoing" : "incoming",
+    createdAt: c.createdAt,
+    acceptedAt: c.acceptedAt,
+    endedAt: c.endedAt,
+  };
 }
-function iceServers(userId:string){
-  const servers:Array<{urls:string;username?:string;credential?:string}>=[];
-  if(config.CALL_STUN_URL)servers.push({urls:config.CALL_STUN_URL});
-  if(config.CALL_TURN_URL&&config.CALL_TURN_SECRET){
-    const username=String(Math.floor(Date.now()/1000)+7200)+':'+userId;
-    servers.push({urls:config.CALL_TURN_URL,username,credential:createHmac('sha1',config.CALL_TURN_SECRET).update(username).digest('base64')});
+function iceServers(userId: string) {
+  const servers: Array<{
+    urls: string;
+    username?: string;
+    credential?: string;
+  }> = [];
+  if (config.CALL_STUN_URL) servers.push({ urls: config.CALL_STUN_URL });
+  if (config.CALL_TURN_URL && config.CALL_TURN_SECRET) {
+    const username =
+      String(Math.floor(Date.now() / 1000) + 7200) + ":" + userId;
+    servers.push({
+      urls: config.CALL_TURN_URL,
+      username,
+      credential: createHmac("sha1", config.CALL_TURN_SECRET)
+        .update(username)
+        .digest("base64"),
+    });
   }
   return servers;
 }
-callsRouter.post('/calls',inviteLimit,wrap(async(req,res)=>{
-  const d=z.object({conversationId:objectId,kind:z.enum(['audio','video']),clientId:client}).strict().parse(req.body),viewer=me(req);
-  const conversation=await Conversation.findOne({_id:oid(d.conversationId),members:viewer});
-  const other=conversation?.members.find(id=>String(id)!==String(viewer));
-  if(!conversation||!other||conversation.members.length!==2||!await permitted(viewer,other))throw new HttpError(403,'Calls require mutual follows, active accounts and no blocks.');
-  await sweep({conversationId:conversation._id});
-  const now=Date.now(),key=device(req.sessionID,d.clientId);
-  const existing=await Call.findOne({conversationId:conversation._id,live:true});
-  if(existing){
-    if(String(existing.callerId)===String(viewer)&&existing.callerKey===key&&existing.kind===d.kind){res.json(view(existing,viewer));return}
-    throw new HttpError(409,'There is already a call for this conversation.');
-  }
-  try{
-    const c=await Call.create({conversationId:conversation._id,callerId:viewer,calleeId:other,kind:d.kind,status:'ringing',live:true,callerKey:key,ringUntil:new Date(now+RING_MS),purgeAt:new Date(now+HISTORY_MS)});
-    res.status(201).json(view(c,viewer));
-  }catch(e:any){if(e.code===11000)throw new HttpError(409,'There is already a call for this conversation.');throw e}
-}));
-callsRouter.get('/calls/incoming',wrap(async(req,res)=>{
-  const viewer=me(req);await sweep({calleeId:viewer});
-  const rows=await Call.find({calleeId:viewer,status:'ringing',live:true,ringUntil:{$gt:new Date()}}).sort({_id:-1}).limit(20);
-  const items=[];
-  for(const c of rows){
-    if(!await permitted(c.callerId,c.calleeId))continue;
-    const u=await User.findOne({_id:c.callerId,status:'active'});
-    if(u)items.push({...view(c,viewer),caller:safeUser(u)});
-  }
-  res.json({items});
-}));
-callsRouter.get('/calls/history',wrap(async(req,res)=>{
-  const viewer=me(req);await sweep(pair(viewer));
-  const rows=await Call.find({...pair(viewer),live:false,...(req.query.before?{_id:{$lt:oid(req.query.before)}}:{})}).sort({_id:-1}).limit(31);
-  res.json({items:rows.slice(0,30).map(c=>view(c,viewer)),nextCursor:rows.length>30?String(rows[29]._id):null});
-}));
-callsRouter.put('/calls/:id/accept',wrap(async(req,res)=>{
-  const viewer=me(req),{clientId}=z.object({clientId:client}).strict().parse(req.body),c=await load(oid(req.params.id),viewer),key=device(req.sessionID,clientId);
-  if(c.status==='accepted'&&String(c.calleeId)===String(viewer)&&c.calleeKey===key){res.json(view(c,viewer));return}
-  if(!canTransition(c,String(viewer),'accept',Date.now()))throw new HttpError(409,'Call is no longer available.');
-  const now=new Date(),until=new Date(now.getTime()+LEASE_MS);
-  const updated=await Call.findOneAndUpdate({_id:c._id,calleeId:viewer,live:true,status:'ringing',ringUntil:{$gt:now}},{$set:{status:'accepted',calleeKey:key,acceptedAt:now,callerUntil:until,calleeUntil:until}},{new:true});
-  if(!updated)throw new HttpError(409,'Call already answered or expired.');
-  res.json(view(updated,viewer));
-}));
-callsRouter.put('/calls/:id/decline',wrap(async(req,res)=>{
-  const viewer=me(req),c=await load(oid(req.params.id),viewer,false);
-  if(!canTransition(c,String(viewer),'decline',Date.now()))throw new HttpError(409,'Call is no longer available.');
-  const now=new Date();
-  const result=await Call.updateOne({_id:c._id,calleeId:viewer,live:true,status:'ringing',ringUntil:{$gt:now}},finish('declined',now));
-  if(!result.modifiedCount)throw new HttpError(409,'Call already answered or expired.');
-  res.status(204).end();
-}));
-callsRouter.put('/calls/:id/end',wrap(async(req,res)=>{
-  const viewer=me(req),{clientId}=z.object({clientId:client}).strict().parse(req.body),c=await load(oid(req.params.id),viewer,false);
-  if(!c.live){res.status(204).end();return}
-  if(!ownsDevice(c,String(viewer),device(req.sessionID,clientId))||!canTransition(c,String(viewer),'end',Date.now()))throw new HttpError(409,'Call cannot be ended from this device.');
-  const now=new Date();
-  const result=await Call.updateOne({_id:c._id,status:c.status,...liveFilter(now)},finish(c.status==='ringing'?'canceled':'ended',now));
-  if(!result.modifiedCount)throw new HttpError(409,'Call state changed.');res.status(204).end();
-}));
-callsRouter.put('/calls/:id/state',wrap(async(req,res)=>{
-  const viewer=me(req),{clientId}=z.object({clientId:client}).strict().parse(req.body),c=await load(oid(req.params.id),viewer);
-  if(!c.live){res.json(view(c,viewer));return}
-  const who=side(c,String(viewer)),key=device(req.sessionID,clientId);
-  if(!who||!ownsDevice(c,String(viewer),key))throw new HttpError(403,'Call is assigned to another device.');
-  if(c.status==='ringing'){res.json(view(c,viewer));return}
-  const now=new Date();
-  const current=await Call.findOneAndUpdate({_id:c._id,status:'accepted',[who+'Key']:key,...liveFilter(now)},{$set:{[who+'Until']:new Date(now.getTime()+LEASE_MS)}},{new:true});
-  if(!current)throw new HttpError(409,'Call expired.');
-  res.json({...view(current,viewer),offer:current.offer??null,answer:current.answer??null,iceServers:iceServers(String(viewer))});
-}));
-callsRouter.put('/calls/:id/signal',wrap(async(req,res)=>{
-  const d=z.object({clientId:client,type:z.enum(['offer','answer']),sdp:z.string().min(10).max(24000).refine(v=>Buffer.byteLength(v,'utf8')<=24000&&v.startsWith('v=0')&&!v.includes('\u0000'))}).strict().parse(req.body);
-  const viewer=me(req),c=await load(oid(req.params.id),viewer),who=side(c,String(viewer)),key=device(req.sessionID,d.clientId);
-  if(!who||!ownsDevice(c,String(viewer),key))throw new HttpError(403,'Call is assigned to another device.');
-  if(c.status==='accepted'&&c[d.type]===d.sdp&&!expired(c,Date.now())){res.status(204).end();return}
-  if(!canSignal(c,String(viewer),d.type,Date.now()))throw new HttpError(409,'Signal not permitted in this call state.');
-  const now=new Date();
-  const result=await Call.updateOne({_id:c._id,status:'accepted',[who+'Key']:key,[d.type]:{$exists:false},...(d.type==='answer'?{offer:{$exists:true}}:{}),...liveFilter(now)},{$set:{[d.type]:d.sdp}});
-  if(!result.modifiedCount)throw new HttpError(409,'Call signal already changed or expired.');
-  res.status(204).end();
-}));
+callsRouter.post(
+  "/calls",
+  inviteLimit,
+  wrap(async (req, res) => {
+    const d = z
+        .object({
+          conversationId: objectId,
+          kind: z.enum(["audio", "video"]),
+          clientId: client,
+        })
+        .strict()
+        .parse(req.body),
+      viewer = me(req);
+    const conversation = await Conversation.findOne({
+      _id: oid(d.conversationId),
+      members: viewer,
+    });
+    const other = conversation?.members.find(
+      (id) => String(id) !== String(viewer),
+    );
+    if (
+      !conversation ||
+      !other ||
+      conversation.members.length !== 2 ||
+      !(await permitted(viewer, other))
+    )
+      throw new HttpError(
+        403,
+        "Calls require mutual follows, active accounts and no blocks.",
+      );
+    await sweep({ conversationId: conversation._id });
+    const now = Date.now(),
+      key = device(req.sessionID, d.clientId);
+    const existing = await Call.findOne({
+      conversationId: conversation._id,
+      live: true,
+    });
+    if (existing) {
+      if (
+        String(existing.callerId) === String(viewer) &&
+        existing.callerKey === key &&
+        existing.kind === d.kind
+      ) {
+        res.json(view(existing, viewer));
+        return;
+      }
+      throw new HttpError(
+        409,
+        "There is already a call for this conversation.",
+      );
+    }
+    try {
+      const c = await Call.create({
+        conversationId: conversation._id,
+        callerId: viewer,
+        calleeId: other,
+        kind: d.kind,
+        status: "ringing",
+        live: true,
+        callerKey: key,
+        ringUntil: new Date(now + RING_MS),
+        purgeAt: new Date(now + HISTORY_MS),
+      });
+      res.status(201).json(view(c, viewer));
+    } catch (e: any) {
+      if (e.code === 11000)
+        throw new HttpError(
+          409,
+          "There is already a call for this conversation.",
+        );
+      throw e;
+    }
+  }),
+);
+callsRouter.get(
+  "/calls/incoming",
+  wrap(async (req, res) => {
+    const viewer = me(req);
+    await sweep({ calleeId: viewer });
+    const rows = await Call.find({
+      calleeId: viewer,
+      status: "ringing",
+      live: true,
+      ringUntil: { $gt: new Date() },
+    })
+      .sort({ _id: -1 })
+      .limit(20);
+    const items = [];
+    for (const c of rows) {
+      if (!(await permitted(c.callerId, c.calleeId))) continue;
+      const u = await User.findOne({ _id: c.callerId, status: "active" });
+      if (u) items.push({ ...view(c, viewer), caller: safeUser(u) });
+    }
+    res.json({ items });
+  }),
+);
+callsRouter.get(
+  "/calls/history",
+  wrap(async (req, res) => {
+    const viewer = me(req);
+    await sweep(pair(viewer));
+    const rows = await Call.find({
+      ...pair(viewer),
+      live: false,
+      ...(req.query.before ? { _id: { $lt: oid(req.query.before) } } : {}),
+    })
+      .sort({ _id: -1 })
+      .limit(31);
+    res.json({
+      items: rows.slice(0, 30).map((c) => view(c, viewer)),
+      nextCursor: rows.length > 30 ? String(rows[29]._id) : null,
+    });
+  }),
+);
+callsRouter.put(
+  "/calls/:id/accept",
+  wrap(async (req, res) => {
+    const viewer = me(req),
+      { clientId } = z.object({ clientId: client }).strict().parse(req.body),
+      c = await load(oid(req.params.id), viewer),
+      key = device(req.sessionID, clientId);
+    if (
+      c.status === "accepted" &&
+      String(c.calleeId) === String(viewer) &&
+      c.calleeKey === key
+    ) {
+      res.json(view(c, viewer));
+      return;
+    }
+    if (!canTransition(c, String(viewer), "accept", Date.now()))
+      throw new HttpError(409, "Call is no longer available.");
+    const now = new Date(),
+      until = new Date(now.getTime() + LEASE_MS);
+    const updated = await Call.findOneAndUpdate(
+      {
+        _id: c._id,
+        calleeId: viewer,
+        live: true,
+        status: "ringing",
+        ringUntil: { $gt: now },
+      },
+      {
+        $set: {
+          status: "accepted",
+          calleeKey: key,
+          acceptedAt: now,
+          callerUntil: until,
+          calleeUntil: until,
+        },
+      },
+      { new: true },
+    );
+    if (!updated) throw new HttpError(409, "Call already answered or expired.");
+    res.json(view(updated, viewer));
+  }),
+);
+callsRouter.put(
+  "/calls/:id/decline",
+  wrap(async (req, res) => {
+    const viewer = me(req),
+      c = await load(oid(req.params.id), viewer, false);
+    if (!canTransition(c, String(viewer), "decline", Date.now()))
+      throw new HttpError(409, "Call is no longer available.");
+    const now = new Date();
+    const result = await Call.updateOne(
+      {
+        _id: c._id,
+        calleeId: viewer,
+        live: true,
+        status: "ringing",
+        ringUntil: { $gt: now },
+      },
+      finish("declined", now),
+    );
+    if (!result.modifiedCount)
+      throw new HttpError(409, "Call already answered or expired.");
+    res.status(204).end();
+  }),
+);
+callsRouter.put(
+  "/calls/:id/end",
+  wrap(async (req, res) => {
+    const viewer = me(req),
+      { clientId } = z.object({ clientId: client }).strict().parse(req.body),
+      c = await load(oid(req.params.id), viewer, false);
+    if (!c.live) {
+      res.status(204).end();
+      return;
+    }
+    if (
+      !ownsDevice(c, String(viewer), device(req.sessionID, clientId)) ||
+      !canTransition(c, String(viewer), "end", Date.now())
+    )
+      throw new HttpError(409, "Call cannot be ended from this device.");
+    const now = new Date();
+    const result = await Call.updateOne(
+      { _id: c._id, status: c.status, ...liveFilter(now) },
+      finish(c.status === "ringing" ? "canceled" : "ended", now),
+    );
+    if (!result.modifiedCount) throw new HttpError(409, "Call state changed.");
+    res.status(204).end();
+  }),
+);
+callsRouter.put(
+  "/calls/:id/state",
+  wrap(async (req, res) => {
+    const viewer = me(req),
+      { clientId } = z.object({ clientId: client }).strict().parse(req.body),
+      c = await load(oid(req.params.id), viewer);
+    if (!c.live) {
+      res.json(view(c, viewer));
+      return;
+    }
+    const who = side(c, String(viewer)),
+      key = device(req.sessionID, clientId);
+    if (!who || !ownsDevice(c, String(viewer), key))
+      throw new HttpError(403, "Call is assigned to another device.");
+    if (c.status === "ringing") {
+      res.json(view(c, viewer));
+      return;
+    }
+    const now = new Date();
+    const current = await Call.findOneAndUpdate(
+      {
+        _id: c._id,
+        status: "accepted",
+        [who + "Key"]: key,
+        ...liveFilter(now),
+      },
+      { $set: { [who + "Until"]: new Date(now.getTime() + LEASE_MS) } },
+      { new: true },
+    );
+    if (!current) throw new HttpError(409, "Call expired.");
+    res.json({
+      ...view(current, viewer),
+      offer: current.offer ?? null,
+      answer: current.answer ?? null,
+      iceServers: iceServers(String(viewer)),
+    });
+  }),
+);
+callsRouter.put(
+  "/calls/:id/signal",
+  wrap(async (req, res) => {
+    const d = z
+      .object({
+        clientId: client,
+        type: z.enum(["offer", "answer"]),
+        sdp: z
+          .string()
+          .min(10)
+          .max(24000)
+          .refine(
+            (v) =>
+              Buffer.byteLength(v, "utf8") <= 24000 &&
+              v.startsWith("v=0") &&
+              !v.includes("\u0000"),
+          ),
+      })
+      .strict()
+      .parse(req.body);
+    const viewer = me(req),
+      c = await load(oid(req.params.id), viewer),
+      who = side(c, String(viewer)),
+      key = device(req.sessionID, d.clientId);
+    if (!who || !ownsDevice(c, String(viewer), key))
+      throw new HttpError(403, "Call is assigned to another device.");
+    if (
+      c.status === "accepted" &&
+      c[d.type] === d.sdp &&
+      !expired(c, Date.now())
+    ) {
+      res.status(204).end();
+      return;
+    }
+    if (!canSignal(c, String(viewer), d.type, Date.now()))
+      throw new HttpError(409, "Signal not permitted in this call state.");
+    const now = new Date();
+    const result = await Call.updateOne(
+      {
+        _id: c._id,
+        status: "accepted",
+        [who + "Key"]: key,
+        [d.type]: { $exists: false },
+        ...(d.type === "answer" ? { offer: { $exists: true } } : {}),
+        ...liveFilter(now),
+      },
+      { $set: { [d.type]: d.sdp } },
+    );
+    if (!result.modifiedCount)
+      throw new HttpError(409, "Call signal already changed or expired.");
+    res.status(204).end();
+  }),
+);

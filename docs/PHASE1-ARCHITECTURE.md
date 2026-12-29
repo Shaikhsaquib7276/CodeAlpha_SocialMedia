@@ -4,13 +4,13 @@
 
 ## 1. Scope, roles and acceptance
 
-| Release | Modules | Exit criteria |
-|---|---|---|
-| Core MVP | Auth, profiles, social graph, privacy, text/image posts, chronological feed, comments, reactions, bookmarks, reporting and minimal moderator console | Account ownership, private visibility, block rules, duplicate reactions, access-control and mobile E2E tests pass |
-| Engagement | Explore, hashtags, mentions, recommended feed, notifications, collections | Search applies visibility rules; notices deduplicated and filtered at read time |
-| Messaging | Private/group conversations, attachments, receipts, presence, requests | Non-members denied over HTTP and sockets; reconnection recovers missed messages |
-| Advanced | Stories, highlights, polls, video posts/reels, creator analytics, calls | Expired stories denied; media processing and safety checks; TURN connectivity tested |
-| Launch hardening | Privacy export/deletion, accessibility, security, ops, backups and policies | Actual release checks, restore drill and moderation readiness reviewed |
+| Release          | Modules                                                                                                                                              | Exit criteria                                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Core MVP         | Auth, profiles, social graph, privacy, text/image posts, chronological feed, comments, reactions, bookmarks, reporting and minimal moderator console | Account ownership, private visibility, block rules, duplicate reactions, access-control and mobile E2E tests pass |
+| Engagement       | Explore, hashtags, mentions, recommended feed, notifications, collections                                                                            | Search applies visibility rules; notices deduplicated and filtered at read time                                   |
+| Messaging        | Private/group conversations, attachments, receipts, presence, requests                                                                               | Non-members denied over HTTP and sockets; reconnection recovers missed messages                                   |
+| Advanced         | Stories, highlights, polls, video posts/reels, creator analytics, calls                                                                              | Expired stories denied; media processing and safety checks; TURN connectivity tested                              |
+| Launch hardening | Privacy export/deletion, accessibility, security, ops, backups and policies                                                                          | Actual release checks, restore drill and moderation readiness reviewed                                            |
 
 Roles: guest (permitted public data); registered user (own content and permitted interactions); creator (own analytics); moderator (assigned reports/actions); administrator (roles, configuration, aggregate analytics). No blanket access to private messages. Start with an adult-oriented closed demonstration; age policy, moderation staffing, retention and legal review must be resolved before public launch.
 
@@ -87,32 +87,33 @@ erDiagram
   STORY ||--o{ STORY_VIEW : records
 ```
 
-| Collection | Principal fields and constraints |
-|---|---|
-| users | `_id`, normalized username/email unique, passwordHash, roles, status, profile fields, privacy/settings, timestamps |
-| sessions | hashed opaque token unique, userId, expiresAt, revokedAt; TTL cleanup; enforce expiry on reads |
-| verification_tokens / reset_tokens | hashed one-use token, userId, expiresAt, usedAt; never log raw token |
-| follows | followerId, followeeId, status pending/accepted; unique pair; indexes `(followeeId,status)` and `(followerId,status)` |
-| blocks / mutes | actorId, targetId; unique pair; blocks enforced bidirectionally in policy, mutes filter actor's feed |
-| posts | authorId, type, text, visibility, status, createdAt, updatedAt; `(authorId,status,createdAt,_id)`; global status/date index |
-| media_assets | ownerId, objectKey unique, postId or associated resource, type, status, size; private by default; bounded media count per post |
-| comments | postId, authorId, parentId nullable, body, status, createdAt; `(postId,parentId,createdAt,_id)` |
-| reactions | postId, userId, type; unique `(postId,userId)`; separate collection for comment reactions |
-| bookmarks | userId, postId, collectionId optional; unique pair; collections separate by owner |
-| conversations | type, directPairKey unique sparse for direct chats, createdAt, lastMessageAt |
-| conversation_members | conversationId, userId, role, state, lastReadMessageId; unique pair; index by userId |
-| messages | conversationId, senderId, clientMessageId, body, attachment IDs (bounded), createdAt, deletedAt; unique `(conversationId,senderId,clientMessageId)`; `(conversationId,createdAt,_id)` |
-| notifications | recipientId, actorId, type, target, dedupeKey, readAt, createdAt; unique `(recipientId,dedupeKey)` and recipient/date index |
-| stories / story_views | story owner, media, expiresAt, status; separate unique `(storyId,viewerId)` views; highlights stored separately with explicit lifetime |
-| hashtags / post_hashtags | normalized name unique; unique `(postId,hashtagId)` |
-| reports | reporterId, target type/id, category, status, timestamps; restricted visibility |
-| moderation_actions / appeals / audit_logs | actor, reason, target, result, time; access-restricted and append-oriented |
+| Collection                                | Principal fields and constraints                                                                                                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| users                                     | `_id`, normalized username/email unique, passwordHash, roles, status, profile fields, privacy/settings, timestamps                                                                    |
+| sessions                                  | hashed opaque token unique, userId, expiresAt, revokedAt; TTL cleanup; enforce expiry on reads                                                                                        |
+| verification_tokens / reset_tokens        | hashed one-use token, userId, expiresAt, usedAt; never log raw token                                                                                                                  |
+| follows                                   | followerId, followeeId, status pending/accepted; unique pair; indexes `(followeeId,status)` and `(followerId,status)`                                                                 |
+| blocks / mutes                            | actorId, targetId; unique pair; blocks enforced bidirectionally in policy, mutes filter actor's feed                                                                                  |
+| posts                                     | authorId, type, text, visibility, status, createdAt, updatedAt; `(authorId,status,createdAt,_id)`; global status/date index                                                           |
+| media_assets                              | ownerId, objectKey unique, postId or associated resource, type, status, size; private by default; bounded media count per post                                                        |
+| comments                                  | postId, authorId, parentId nullable, body, status, createdAt; `(postId,parentId,createdAt,_id)`                                                                                       |
+| reactions                                 | postId, userId, type; unique `(postId,userId)`; separate collection for comment reactions                                                                                             |
+| bookmarks                                 | userId, postId, collectionId optional; unique pair; collections separate by owner                                                                                                     |
+| conversations                             | type, directPairKey unique sparse for direct chats, createdAt, lastMessageAt                                                                                                          |
+| conversation_members                      | conversationId, userId, role, state, lastReadMessageId; unique pair; index by userId                                                                                                  |
+| messages                                  | conversationId, senderId, clientMessageId, body, attachment IDs (bounded), createdAt, deletedAt; unique `(conversationId,senderId,clientMessageId)`; `(conversationId,createdAt,_id)` |
+| notifications                             | recipientId, actorId, type, target, dedupeKey, readAt, createdAt; unique `(recipientId,dedupeKey)` and recipient/date index                                                           |
+| stories / story_views                     | story owner, media, expiresAt, status; separate unique `(storyId,viewerId)` views; highlights stored separately with explicit lifetime                                                |
+| hashtags / post_hashtags                  | normalized name unique; unique `(postId,hashtagId)`                                                                                                                                   |
+| reports                                   | reporterId, target type/id, category, status, timestamps; restricted visibility                                                                                                       |
+| moderation_actions / appeals / audit_logs | actor, reason, target, result, time; access-restricted and append-oriented                                                                                                            |
 
 Do not embed unlimited followers, comments, messages or notifications in user/post documents. Derive counts initially or maintain counters transactionally and reconcile periodically. Use stable cursors from `(createdAt,_id)`, not arbitrary page offsets. Evaluate actual query plans and indexes against test data before claiming scale.
 
 ## 6. Critical flows
 
 ### Authentication
+
 ```mermaid
 sequenceDiagram
   actor U as Browser
@@ -130,6 +131,7 @@ sequenceDiagram
 ```
 
 ### Feed generation
+
 ```mermaid
 flowchart TD
   A[Feed request and cursor] --> B[Authenticate and load viewer relationships]
@@ -141,9 +143,11 @@ flowchart TD
   F --> H[Return bounded page and cursor]
   G --> H
 ```
+
 For You later: bounded candidate retrieval, stable score/date/id cursor or short-lived snapshot; no private or blocked content can enter recommendation pool. Recheck policy before returning posts. A private account's public-labeled posts are still restricted to approved followers. Only-me overrides all other audiences. Share/repost never expands the source post audience. Mute does not grant or revoke direct resource access.
 
 ### Messaging
+
 ```mermaid
 sequenceDiagram
   actor A as Sender
@@ -162,9 +166,11 @@ sequenceDiagram
   S->>P: Verify membership and persist receipt
   Note over A,B: Reconnect via cursor-based REST history
 ```
+
 No E2EE claim. Persist first, emit second; recover missed emissions via history. Membership revocation invalidates room access and recipient eligibility at delivery time. Never accept a client-supplied sender ID as authoritative.
 
 ### Media lifecycle
+
 ```mermaid
 flowchart LR
   A[Request upload] --> B[Validate owner / quota / type]
@@ -175,36 +181,37 @@ flowchart LR
   E -->|Rejected| G[Delete or quarantine]
   F --> H[Authorize access on each delivery request]
 ```
+
 Short-lived signed delivery URLs have a bounded revocation window. Strict immediate revocation requires an authorization proxy or equivalent controls. Never public-cache private content. Cleanup abandoned media, strip unnecessary metadata, and scan attachments.
 
 ## 7. API contract outline
 
 Base `/api/v1`; JSON responses, request IDs, structured errors, Zod validation. List endpoints take bounded `limit` and opaque `cursor`. Mutations use session, CSRF and resource authorization; idempotency on sensitive retries.
 
-| Method / route | Policy |
-|---|---|
-| POST /auth/register, /login, /logout | rate-limited; verified account policy; logout revokes session |
-| POST /auth/verify-email, /forgot-password, /reset-password | one-use token; generic recovery response |
-| GET /users/:username | sanitized permitted profile |
-| PATCH /users/me | allowlisted own profile fields |
-| PUT /follows/:userId | idempotent; pending when private |
-| DELETE /follows/:userId | relationship owner |
-| PATCH /follow-requests/:id | intended recipient only |
-| PUT /blocks/:userId | block actor only; revoke relationships as defined |
-| GET /feed?mode=following | viewer policy + cursor |
-| POST /posts | verified account; own uploads only |
-| GET/PATCH/DELETE /posts/:id | read policy / owner or authorized moderation action |
-| PUT/DELETE /posts/:id/reaction | visible resource, unique reaction |
-| GET/POST /posts/:id/comments | visibility and comment policy |
-| PUT/DELETE /bookmarks/:postId | owner only |
-| GET /search?q=... | privacy-filtered results |
-| GET /notifications | recipient only, target reauthorization |
-| GET/POST /conversations | membership or permitted new request |
-| GET/POST /conversations/:id/messages | membership; idempotency key |
-| POST /media/uploads, /media/:id/complete | owner, scoped object, verification |
-| POST /reports | authenticated, abuse rate limits |
-| GET /admin/reports; PATCH /admin/reports/:id | moderator permission; audit action |
-| GET /health/live; GET /health/ready | minimal status, no secrets |
+| Method / route                                             | Policy                                                        |
+| ---------------------------------------------------------- | ------------------------------------------------------------- |
+| POST /auth/register, /login, /logout                       | rate-limited; verified account policy; logout revokes session |
+| POST /auth/verify-email, /forgot-password, /reset-password | one-use token; generic recovery response                      |
+| GET /users/:username                                       | sanitized permitted profile                                   |
+| PATCH /users/me                                            | allowlisted own profile fields                                |
+| PUT /follows/:userId                                       | idempotent; pending when private                              |
+| DELETE /follows/:userId                                    | relationship owner                                            |
+| PATCH /follow-requests/:id                                 | intended recipient only                                       |
+| PUT /blocks/:userId                                        | block actor only; revoke relationships as defined             |
+| GET /feed?mode=following                                   | viewer policy + cursor                                        |
+| POST /posts                                                | verified account; own uploads only                            |
+| GET/PATCH/DELETE /posts/:id                                | read policy / owner or authorized moderation action           |
+| PUT/DELETE /posts/:id/reaction                             | visible resource, unique reaction                             |
+| GET/POST /posts/:id/comments                               | visibility and comment policy                                 |
+| PUT/DELETE /bookmarks/:postId                              | owner only                                                    |
+| GET /search?q=...                                          | privacy-filtered results                                      |
+| GET /notifications                                         | recipient only, target reauthorization                        |
+| GET/POST /conversations                                    | membership or permitted new request                           |
+| GET/POST /conversations/:id/messages                       | membership; idempotency key                                   |
+| POST /media/uploads, /media/:id/complete                   | owner, scoped object, verification                            |
+| POST /reports                                              | authenticated, abuse rate limits                              |
+| GET /admin/reports; PATCH /admin/reports/:id               | moderator permission; audit action                            |
+| GET /health/live; GET /health/ready                        | minimal status, no secrets                                    |
 
 Socket events: `conversation.join`, `message.send`, `message.received`, `message.read`, `typing.set`, `presence.update`, `notification.created`; validate schemas, permission and rate per event. Server controls room memberships and broadcast recipients.
 
@@ -228,6 +235,7 @@ connectloop/
   compose.yaml
   README.md
 ```
+
 Each backend module contains routes/controller/service/repository/model/schema/policy/tests as warranted. Environment example includes MONGODB_URI, SESSION_SECRET, APP_ORIGIN, EMAIL_PROVIDER keys, MEDIA_STORAGE credentials, optional REDIS_URL, TURN settings; actual secrets stay outside Git.
 
 ## 10. Deployment and operations

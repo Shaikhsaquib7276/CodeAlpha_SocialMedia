@@ -87,16 +87,14 @@ authRouter.post(
       passwordHash: await bcrypt.hash(secret, 12),
     });
     await rotate(req, String(user._id), user.sessionVersion ?? 0);
-    res
-      .status(201)
-      .json({
-        user: {
-          ...safeUser(user),
-          emailVerified: !!user.emailVerified,
-          role: user.role,
-        },
-        csrf: csrfToken(req),
-      });
+    res.status(201).json({
+      user: {
+        ...safeUser(user),
+        emailVerified: !!user.emailVerified,
+        role: user.role,
+      },
+      csrf: csrfToken(req),
+    });
   }),
 );
 authRouter.post(
