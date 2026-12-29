@@ -263,7 +263,8 @@ function useAction() {
     },
   };
 }
-function Composer() {
+function Composer({ onPublished }: { onPublished: (post: Post) => void }) {
+  const [published, setPublished] = useState<Post | null>(null);
   const [text, setText] = useState(""),
     [visibility, setVisibility] = useState<Post["visibility"]>("public"),
     [files, setFiles] = useState<File[]>([]),
@@ -275,6 +276,7 @@ function Composer() {
       className="card composer formstack"
       onSubmit={async (e) => {
         e.preventDefault();
+        setPublished(null);
         if (
           await action.run(async () => {
             const ids = [...uploaded];
@@ -282,7 +284,10 @@ function Composer() {
               ids.push((await uploadImage(f)).id);
               setUploaded([...ids]);
             }
-            await api("/posts", "POST", { text, visibility, mediaIds: ids });
+            const post = await api<Post>("/posts", "POST", { text, visibility, mediaIds: ids });
+            if (!post?.id) throw new Error("The server did not confirm the new post. Check your profile before retrying.");
+            setPublished(post);
+            onPublished(post);
           })
         ) {
           setText("");
@@ -358,6 +363,7 @@ function Composer() {
         </button>
       </div>
       <ErrorLine error={action.error} />
+      {published && <p role="status" className="small">Post published. <Link className="link" to={"/posts/" + published.id}>View post</Link></p>}
     </form>
   );
 }
@@ -1035,7 +1041,7 @@ function HomePage({ user }: { user: User }) {
   const [mode, setMode] = useState("discover");
   return (
     <>
-      <Composer />
+      <Composer onPublished={() => setMode("discover")} />
       <div className="cl7-actions">
         <Link className="follow" to="/reels/new">
           Create reel
