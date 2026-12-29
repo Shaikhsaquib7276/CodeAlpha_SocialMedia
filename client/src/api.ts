@@ -47,6 +47,7 @@ export async function api<T>(
   const response = await fetch("/api/v1" + path, {
     method,
     credentials: "same-origin",
+    ...(path === "/auth/session" ? { cache: "no-store" as const } : {}),
     headers: {
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(!["GET", "HEAD"].includes(method) ? { "X-CSRF-Token": token } : {}),
