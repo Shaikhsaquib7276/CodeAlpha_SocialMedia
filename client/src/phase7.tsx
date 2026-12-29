@@ -45,49 +45,61 @@ function uploadVideo(
   });
 }
 export function VideoPlayer({ post }: { post: Post }) {
-  const ref = useRef<HTMLVideoElement>(null),
-    [error, setError] = useState(false);
+  const ref = useRef<HTMLVideoElement>(null);
+  const [error, setError] = useState(""), [buffering, setBuffering] = useState(false);
   useEffect(() => {
+    setError("");
+    setBuffering(false);
     const video = ref.current;
     if (!video) return;
-    const observer =
-      typeof IntersectionObserver === "undefined"
-        ? null
-        : new IntersectionObserver(
-            (entries) => {
-              if (entries.some((e) => e.intersectionRatio < 0.25))
-                video.pause();
-            },
-            { threshold: [0, 0.25, 1] },
-          );
+    const observer = typeof IntersectionObserver === "undefined" ? null :
+      new IntersectionObserver(entries => {
+        if (entries.some(e => !e.isIntersecting)) video.pause();
+      }, {threshold:0});
     observer?.observe(video);
     const visibility = () => {
       if (document.visibilityState !== "visible") video.pause();
     };
-    document.addEventListener("visibilitychange", visibility);
+    document.addEventListener("visibilitychange",visibility);
     return () => {
       observer?.disconnect();
-      document.removeEventListener("visibilitychange", visibility);
+      document.removeEventListener("visibilitychange",visibility);
       video.pause();
     };
   }, [post.id]);
+  function retry() {
+    setError("");
+    setBuffering(true);
+    const video = ref.current;
+    if (!video) return;
+    video.load();
+    void video.play().catch(() => setBuffering(false));
+  }
   return (
     <div className="cl7-player">
       <video
         ref={ref}
         controls
         playsInline
-        preload="none"
+        preload="metadata"
         poster={"/api/v1/posts/" + post.id + "/video/poster"}
         src={"/api/v1/posts/" + post.id + "/video"}
-        onError={() => setError(true)}
+        onWaiting={() => setBuffering(true)}
+        onPlaying={() => {setBuffering(false);setError("");}}
+        onCanPlay={() => setBuffering(false)}
+        onPause={() => setBuffering(false)}
+        onError={() => {
+          setBuffering(false);
+          const code = ref.current?.error?.code;
+          setError(code === 3 || code === 4
+            ? "This video cannot be decoded or loaded. Try again or upload a new MP4."
+            : "Video could not be loaded. Check your connection or sign in again.");
+        }}
         aria-label={"Short video by " + post.author.displayName}
       />
-      {error && (
-        <p className="error" role="alert">
-          Video is unavailable. Refresh to retry.
-        </p>
-      )}
+      {buffering && !error && <p role="status" className="small">Loading video…</p>}
+      {error && <div className="actionrow"><p className="error" role="alert">{error}</p>
+        <button type="button" className="follow" onClick={retry}>Retry video</button></div>}
     </div>
   );
 }
