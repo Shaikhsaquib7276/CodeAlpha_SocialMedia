@@ -26,6 +26,10 @@ export const config = z
     SMTP_URL: z.string().optional(),
     MAIL_FROM: z.string().optional(),
     MEDIA_DIR: z.string().default("./data/media"),
+    MEDIA_STORAGE: z.enum(["local", "cloudinary"]).default("local"),
+    CLOUDINARY_CLOUD_NAME: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
+    CLOUDINARY_API_KEY: z.string().min(1).optional(),
+    CLOUDINARY_API_SECRET: z.string().min(1).optional(),
     FFMPEG_PATH: z.string().min(1).default("ffmpeg"),
     FFPROBE_PATH: z.string().min(1).default("ffprobe"),
     CALL_STUN_URL: z
@@ -42,4 +46,5 @@ export const config = z
     (v) => !!v.CALL_TURN_URL === !!v.CALL_TURN_SECRET,
     "Set both CALL_TURN_URL and CALL_TURN_SECRET, or neither",
   )
+  .refine(v => v.MEDIA_STORAGE !== "cloudinary" || !!(v.CLOUDINARY_CLOUD_NAME && v.CLOUDINARY_API_KEY && v.CLOUDINARY_API_SECRET), "Cloudinary storage requires all three credentials")
   .parse(process.env);
