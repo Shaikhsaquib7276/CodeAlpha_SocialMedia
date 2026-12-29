@@ -72,7 +72,7 @@ export async function removeMedia(kind: Kind, id: string) {
 async function hasLocal(kind: Kind, id: string) {
   try { return (await stat(localFile(kind,id))).isFile(); }
   catch (err) {
-    if (["ENOENT","ENOTDIR"].includes((err as NodeJS.ErrnoException).code ?? "")) return false;
+    if (["ENOENT","ENOTDIR","EACCES","EPERM"].includes((err as NodeJS.ErrnoException).code ?? "")) return false;
     throw err;
   }
 }
@@ -120,7 +120,7 @@ export async function sendMedia(req: Request, res: Response, kind: Kind, id: str
     res.status(upstream.status);
     for (const header of ["content-length","content-range","accept-ranges"]) {
       const value = upstream.headers.get(header);
-      if (value) res.set(header,value);
+      if (value && (header !== "content-length" || !upstream.headers.get("content-encoding"))) res.set(header,value);
     }
     if (req.method === "HEAD" || upstream.status === 416 || !upstream.body) {
       await upstream.body?.cancel();
