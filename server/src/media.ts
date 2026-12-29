@@ -1,16 +1,12 @@
 import { Router, raw } from "express";
-import { mkdir, writeFile, unlink } from "node:fs/promises";
-import path from "node:path";
 import sharp from "sharp";
 import { Types } from "mongoose";
 import { z } from "zod";
 import { Media } from "./models.js";
 import { auth, me, oid, wrap, HttpError } from "./http.js";
 import { visiblePost } from "./social.js";
-import { config } from "./config.js";
+import { putMedia, removeMedia, sendMedia } from "./media-storage.js";
 export const mediaRouter = Router();
-const folder = path.resolve(config.MEDIA_DIR);
-const file = (id: string) => path.join(folder, `${id}.webp`);
 mediaRouter.post(
   "/media",
   auth,
@@ -49,9 +45,8 @@ mediaRouter.post(
       throw new HttpError(400, "Unsupported or damaged image.");
     }
     const id = new Types.ObjectId();
-    await mkdir(folder, { recursive: true });
-    await writeFile(file(String(id)), output, { flag: "wx" });
     try {
+      await putMedia("image",String(id),output);
       await Media.create({
         _id: id,
         ownerId: me(req),
@@ -59,7 +54,7 @@ mediaRouter.post(
         size: output.length,
       });
     } catch (e) {
-      await unlink(file(String(id))).catch(() => {});
+      await removeMedia("image",String(id)).catch(() => {});
       throw e;
     }
     res.status(201).json({ id: String(id) });
@@ -75,11 +70,6 @@ mediaRouter.get(
       throw new HttpError(404, "Image unavailable.");
     const asset = await Media.findOne({ _id: id, ownerId: post.authorId });
     if (!asset) throw new HttpError(404, "Image unavailable.");
-    res
-      .type("webp")
-      .set("Cache-Control", "private, no-store")
-      .sendFile(file(String(id)), (e) => {
-        if (e && !res.headersSent) res.status(404).end();
-      });
+    await sendMedia(req,res,"image",String(id));
   }),
 );
