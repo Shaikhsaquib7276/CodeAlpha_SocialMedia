@@ -1,14 +1,13 @@
 import { Router, raw } from "express";
 import type { Request, Response } from "express";
 import {
-  mkdir,
   mkdtemp,
   writeFile,
-  rename,
   rm,
-  unlink,
 } from "node:fs/promises";
 import path from "node:path";
+import { tmpdir } from "node:os";
+import { putMedia, removeMedia, sendMedia } from "./media-storage.js";
 import rateLimit from "express-rate-limit";
 import { Types } from "mongoose";
 import { VideoAsset } from "./models.js";
@@ -19,9 +18,6 @@ import { MAX_VIDEO_BYTES } from "./video-policy.mjs";
 import { transcodeVideo } from "./video-transcode.mjs";
 
 export const videoRouter = Router();
-const folder = path.resolve(config.MEDIA_DIR, "videos");
-const videoPath = (id: string) => path.join(folder, id + ".mp4");
-const posterPath = (id: string) => path.join(folder, id + ".jpg");
 const uploadLimit = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: 5,
@@ -41,8 +37,7 @@ async function upload(req: Request, res: Response) {
   const ownerId = me(req);
   if ((await VideoAsset.countDocuments({ ownerId })) >= 30)
     throw new HttpError(429, "Development video quota reached.");
-  await mkdir(folder, { recursive: true, mode: 0o700 });
-  const work = await mkdtemp(path.join(folder, "work-"));
+  const work = await mkdtemp(path.join(tmpdir(), "connectloop-video-"));
   const id = new Types.ObjectId(),
     key = String(id);
   const input = path.join(work, "input.bin"),
@@ -73,8 +68,8 @@ async function upload(req: Request, res: Response) {
       );
     }
     if (req.aborted || res.destroyed) return;
-    await rename(output, videoPath(key));
-    await rename(poster, posterPath(key));
+    await putMedia("video",key,output);
+    await putMedia("poster",key,poster);
     await VideoAsset.create({
       _id: id,
       ownerId,
@@ -99,8 +94,8 @@ async function upload(req: Request, res: Response) {
     });
     if (!stored)
       await Promise.allSettled([
-        unlink(videoPath(key)),
-        unlink(posterPath(key)),
+        removeMedia("video",key),
+        removeMedia("poster",key),
       ]);
   }
 }
@@ -137,24 +132,7 @@ videoRouter.get(
   auth,
   wrap(async (req, res) => {
     const asset = await assetForPost(req);
-    res
-      .type("video/mp4")
-      .set("Cache-Control", "private, no-store")
-      .sendFile(
-        videoPath(String(asset._id)),
-        { acceptRanges: true, cacheControl: false },
-        (err) => {
-          if (err && !res.headersSent)
-            res
-              .status(
-                (err as NodeJS.ErrnoException & { statusCode?: number })
-                  .statusCode === 416
-                  ? 416
-                  : 404,
-              )
-              .end();
-        },
-      );
+    await sendMedia(req,res,"video",String(asset._id));
   }),
 );
 videoRouter.get(
@@ -162,15 +140,6 @@ videoRouter.get(
   auth,
   wrap(async (req, res) => {
     const asset = await assetForPost(req);
-    res
-      .type("image/jpeg")
-      .set("Cache-Control", "private, no-store")
-      .sendFile(
-        posterPath(String(asset._id)),
-        { cacheControl: false },
-        (err) => {
-          if (err && !res.headersSent) res.status(404).end();
-        },
-      );
+    await sendMedia(req,res,"poster",String(asset._id));
   }),
 );
