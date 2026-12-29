@@ -41,10 +41,16 @@ export const csrf: RequestHandler = (req, _res, next) => {
     !/^[a-f0-9]{64}$/.test(actual) ||
     actual.length !== expected.length ||
     !timingSafeEqual(Buffer.from(actual), Buffer.from(expected))
-  )
+  ) {
+    console.warn("CSRF rejected", {
+      reason: !actual ? "missing-header" : !expected ? "missing-session-token" : "token-mismatch",
+      secure: req.secure,
+      sessionCookiePresent: /(?:^|;\s*)cl\.sid=/.test(req.get("cookie") ?? ""),
+    });
     return next(
       new HttpError(403, "Invalid request token. Refresh and try again."),
     );
+  }
   next();
 };
 export const auth = wrap(async (req, _res, next) => {
