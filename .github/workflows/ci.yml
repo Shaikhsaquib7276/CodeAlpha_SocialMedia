@@ -50,6 +50,11 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4000/api/health
           node server/test/api-smoke.mjs
+      - name: Browser playback and WebRTC smoke
+        run: |
+          npm install --no-save --package-lock=false playwright
+          google-chrome --version
+          node server/test/browser-smoke.mjs
       - name: Build container
         run: docker build -t connectloop:ci .
       - name: Check non-root container media permissions
