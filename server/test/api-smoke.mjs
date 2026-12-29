@@ -189,7 +189,34 @@ try {
   });
   assert.equal(registered.status,201,"Valid production CSRF registration must succeed");
   assert.match(registered.headers.get("set-cookie")??"",/; Secure(?:;|$)/i);
-  console.log("Production HTTPS proxy, secure cookie, CSRF persistence and registration checks passed.");
+  const account = await registered.json();
+  const signedCookie = registered.headers.get("set-cookie").split(";")[0];
+  const signedHeaders = {...proxyHeaders, Cookie:signedCookie, "X-CSRF-Token":account.csrf};
+  const publish = async (text, mediaIds = []) => {
+    const response = await fetch(productionBase+"/posts", {
+      method:"POST",headers:{...signedHeaders,"Content-Type":"application/json"},
+      body:JSON.stringify({text,visibility:"public",mediaIds})
+    });
+    const data = await response.json();
+    assert.equal(response.status,201,JSON.stringify(data));
+    assert.ok(data.id);
+    return data;
+  };
+  const post = await publish("Production text post");
+  const feed = await fetch(productionBase+"/feed?mode=discover&cursor=", {headers:signedHeaders});
+  assert.equal(feed.status,200);
+  assert.ok((await feed.json()).items.some(p=>p.id===post.id));
+  const {default:sharp} = await import("sharp");
+  const png = await sharp({create:{width:8,height:8,channels:3,background:"#123456"}}).png().toBuffer();
+  const upload = await fetch(productionBase+"/media", {method:"POST",headers:{...signedHeaders,"Content-Type":"image/png"},body:png});
+  const asset = await upload.json();
+  assert.equal(upload.status,201,JSON.stringify(asset));
+  const picture = await publish("",[asset.id]);
+  assert.deepEqual(picture.mediaIds,[asset.id]);
+  const image = await fetch(productionBase+"/posts/"+picture.id+"/media/"+asset.id,{headers:signedHeaders});
+  assert.equal(image.status,200);
+  assert.match(image.headers.get("content-type")??"",/image\/webp/);
+  console.log("Production HTTPS registration, text post, Discover feed, image upload and image post checks passed.");
 } finally {
   if(productionServer.exitCode===null){
     const exited=once(productionServer,"exit");
