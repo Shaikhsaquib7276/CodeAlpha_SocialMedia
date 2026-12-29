@@ -52,6 +52,10 @@ authRouter.get(
           ],
         })
       : null;
+    const csrf = csrfToken(req);
+    await new Promise<void>((resolve, reject) =>
+      req.session.save((err) => (err ? reject(err) : resolve())),
+    );
     res.json({
       user: user
         ? {
@@ -60,7 +64,7 @@ authRouter.get(
             role: user.role,
           }
         : null,
-      csrf: csrfToken(req),
+      csrf,
     });
   }),
 );
