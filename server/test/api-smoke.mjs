@@ -1,7 +1,7 @@
 // Run only against a disposable local test database.
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { spawn } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
 if (
   process.env.RUN_DISPOSABLE_API_SMOKE !== "1" ||
@@ -154,7 +154,9 @@ const productionServer = spawn(process.execPath, ["server/dist/index.js"], {
   cwd: new URL("../../", import.meta.url),
   env: {...process.env, NODE_ENV: "production", PORT: String(productionPort),
     RENDER: "true", RENDER_EXTERNAL_URL: "https://connectloop-ci.onrender.com",
-    TRUST_PROXY: "0", APP_ORIGIN: "https://connectloop-ci.onrender.com"},
+    TRUST_PROXY: "0", APP_ORIGIN: "https://connectloop-ci.onrender.com",
+    MEDIA_STORAGE:"local", CALL_STUN_URL:"stun:stun.example.invalid:3478",
+    CALL_TURN_URL:"turn:turn.example.invalid:3478", CALL_TURN_USERNAME:"ci-user", CALL_TURN_CREDENTIAL:"ci-only-credential"},
   stdio: "inherit",
 });
 try {
@@ -216,7 +218,61 @@ try {
   const image = await fetch(productionBase+"/posts/"+picture.id+"/media/"+asset.id,{headers:signedHeaders});
   assert.equal(image.status,200);
   assert.match(image.headers.get("content-type")??"",/image\/webp/);
-  console.log("Production HTTPS registration, text post, Discover feed, image upload and image post checks passed.");
+
+  await image.arrayBuffer();
+  const prodJson = async (method, route, body, status=200) => {
+    const response = await fetch(productionBase+route,{method,headers:{...signedHeaders,...(body!==undefined?{"Content-Type":"application/json"}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    const data = response.status===204?null:await response.json();
+    assert.equal(response.status,status,method+" "+route+" "+JSON.stringify(data));
+    return data;
+  };
+  const checkMedia = async (route, mime) => {
+    const response = await fetch(productionBase+route,{headers:signedHeaders});
+    assert.equal(response.status,200,route);
+    assert.ok(response.headers.get("content-type")?.startsWith(mime));
+    assert.ok((await response.arrayBuffer()).byteLength>0);
+    const unauthorized = await fetch(productionBase+route,{headers:proxyHeaders});
+    assert.equal(unauthorized.status,401,route+" requires login");
+  };
+  await prodJson("PUT","/profile-media",{slot:"avatar",mediaId:asset.id});
+  await prodJson("PUT","/profile-media",{slot:"cover",mediaId:asset.id});
+  await checkMedia("/users/"+account.user.id+"/profile-media/avatar","image/webp");
+  await checkMedia("/users/"+account.user.id+"/profile-media/cover","image/webp");
+  const story = await prodJson("POST","/stories",{text:"",mediaId:asset.id,visibility:"only-me"},201);
+  await checkMedia("/stories/"+story.id+"/media","image/webp");
+  const clip = execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-f","lavfi","-i","color=c=blue:s=64x64:r=15","-t","1","-c:v","libx264","-pix_fmt","yuv420p","-movflags","frag_keyframe+empty_moov","-f","mp4","pipe:1"],{timeout:15000,maxBuffer:2*1024*1024});
+  const videoUpload = await fetch(productionBase+"/videos",{method:"POST",headers:{...signedHeaders,"Content-Type":"video/mp4"},body:clip});
+  const videoAsset = await videoUpload.json();
+  assert.equal(videoUpload.status,201,JSON.stringify(videoAsset));
+  const reel = await prodJson("POST","/posts",{text:"CI reel",visibility:"only-me",videoId:videoAsset.id},201);
+  await checkMedia("/posts/"+reel.id+"/video/poster","image/jpeg");
+  const range = await fetch(productionBase+"/posts/"+reel.id+"/video",{headers:{...signedHeaders,Range:"bytes=0-31"}});
+  assert.equal(range.status,206);
+  assert.equal((await range.arrayBuffer()).byteLength,32);
+  assert.match(range.headers.get("content-range")??"",/^bytes 0-31\//);
+  await a.call("PUT","/users/"+account.user.id+"/follow",undefined,204);
+  await prodJson("PUT","/users/"+a.user.id+"/follow",undefined,204);
+  const conversation = await prodJson("POST","/conversations",{userId:a.user.id});
+  const message = await prodJson("POST","/conversations/"+conversation.id+"/messages",{clientId:randomUUID(),text:"CI image",imageId:asset.id},201);
+  await checkMedia("/conversations/"+conversation.id+"/messages/"+message.id+"/image","image/webp");
+  for (const kind of ["audio","video"]) {
+    const callerId=randomUUID(), calleeId=randomUUID();
+    const call = await prodJson("POST","/calls",{conversationId:conversation.id,kind,clientId:callerId},201);
+    assert.ok((await a.call("GET","/calls/incoming")).items.some(x=>x.id===call.id));
+    await c.call("PUT","/calls/"+call.id+"/state",{clientId:randomUUID()},404);
+    await a.call("PUT","/calls/"+call.id+"/accept",{clientId:calleeId});
+    const state=await prodJson("PUT","/calls/"+call.id+"/state",{clientId:callerId});
+    assert.equal(state.status,"accepted");
+    assert.deepEqual(state.iceServers,[{urls:"stun:stun.example.invalid:3478"},{urls:"turn:turn.example.invalid:3478",username:"ci-user",credential:"ci-only-credential"}]);
+    const offer="v=0\r\ns=CI offer\r\n",answer="v=0\r\ns=CI answer\r\n";
+    await prodJson("PUT","/calls/"+call.id+"/signal",{clientId:callerId,type:"offer",sdp:offer},204);
+    assert.equal((await a.call("PUT","/calls/"+call.id+"/state",{clientId:calleeId})).offer,offer);
+    await a.call("PUT","/calls/"+call.id+"/signal",{clientId:calleeId,type:"answer",sdp:answer},204);
+    assert.equal((await prodJson("PUT","/calls/"+call.id+"/state",{clientId:callerId})).answer,answer);
+    await prodJson("PUT","/calls/"+call.id+"/end",{clientId:callerId},204);
+  }
+  console.log("Production registration, posts, images, profile photos, stories, video processing/range, chat images and authenticated audio/video call signaling passed (local media; no external ICE network).");
+
 } finally {
   if(productionServer.exitCode===null){
     const exited=once(productionServer,"exit");
