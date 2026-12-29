@@ -1,12 +1,11 @@
 import { Router } from "express";
 import mongoose, { Schema } from "mongoose";
 import { z } from "zod";
-import path from "node:path";
 import rateLimit from "express-rate-limit";
 import { User, Post, Media, Comment, Reaction } from "./models.js";
 import { auth, wrap, me, oid, objectId, HttpError, safeUser } from "./http.js";
 import { graph, visiblePost } from "./social.js";
-import { config } from "./config.js";
+import { sendMedia } from "./media-storage.js";
 import {
   roleAllows,
   publicReview,
@@ -112,15 +111,7 @@ phase5.get(
     const assetId = user[fieldFor(slot)];
     if (!assetId || !(await Media.exists({ _id: assetId, ownerId: id })))
       throw new HttpError(404, "Image unavailable.");
-    res
-      .type("webp")
-      .set("Cache-Control", "private, no-store")
-      .sendFile(
-        path.resolve(config.MEDIA_DIR, String(assetId) + ".webp"),
-        (e) => {
-          if (e && !res.headersSent) res.status(404).end();
-        },
-      );
+    await sendMedia(req,res,"image",String(assetId));
   }),
 );
 const reportLimit = rateLimit({
