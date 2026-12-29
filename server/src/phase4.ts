@@ -1,11 +1,10 @@
 import { Router } from "express";
 import mongoose, { Schema, Types } from "mongoose";
 import { z } from "zod";
-import path from "node:path";
 import { auth, me, oid, wrap, HttpError, safeUser, objectId } from "./http.js";
 import { User, Media, Block, Follow } from "./models.js";
 import { graph } from "./social.js";
-import { config } from "./config.js";
+import { sendMedia } from "./media-storage.js";
 import { signal } from "./realtime.js";
 import { canViewStory, canUseGroup } from "./phase4-policy.mjs";
 import {
@@ -196,12 +195,7 @@ phase4.get(
       !(await Media.exists({ _id: s.mediaId, ownerId: s.authorId }))
     )
       throw new HttpError(404, "Media unavailable.");
-    res
-      .type("webp")
-      .set("Cache-Control", "private, no-store")
-      .sendFile(path.resolve(config.MEDIA_DIR, `${s.mediaId}.webp`), (e) => {
-        if (e && !res.headersSent) res.status(404).end();
-      });
+    await sendMedia(req,res,"image",String(s.mediaId));
   }),
 );
 phase4.put(
