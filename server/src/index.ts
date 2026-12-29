@@ -25,7 +25,11 @@ import * as models from "./models.js";
 const app = express(),
   production = config.NODE_ENV === "production";
 app.disable("x-powered-by");
-if (config.TRUST_PROXY === "1") app.set("trust proxy", 1);
+// Render's managed edge terminates public HTTPS. Its proxy is required even
+// if an old local environment template supplied TRUST_PROXY=0.
+const trustedProxy = process.env.RENDER === "true" || config.TRUST_PROXY === "1";
+if (trustedProxy) app.set("trust proxy", 1);
+console.log("Session transport:", { production, trustedProxy, render: process.env.RENDER === "true" });
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -70,6 +74,7 @@ const sessionMiddleware = session({
   store,
   resave: false,
   saveUninitialized: false,
+  ...(trustedProxy ? { proxy: true } : {}),
   cookie: {
     httpOnly: true,
     secure: production,
@@ -80,6 +85,18 @@ const sessionMiddleware = session({
 });
 app.use(
   "/api",
+  (req, res, next) => {
+    if (production && !req.secure) {
+      console.warn("HTTPS session transport unavailable", {
+        trustedProxy,
+        forwardedHttps: (req.get("x-forwarded-proto") ?? "").split(",")[0].trim() === "https",
+      });
+      res.set("Cache-Control", "no-store");
+      res.status(503).json({error: "HTTPS session transport unavailable. Check the hosting reverse proxy."});
+      return;
+    }
+    next();
+  },
   sessionMiddleware,
   (req, res, next) => {
     res.set("Cache-Control", "no-store");
