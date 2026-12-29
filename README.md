@@ -108,6 +108,53 @@ For a project demonstration, register two accounts, follow each other, publish a
 
 ## Deployment and limitations
 
-Use local protected media storage for the student project. A Dockerfile and CI pipeline are included; public hosting is not activated. Production needs HTTPS, a trusted reverse proxy, a strong session secret, private MongoDB access, persistent media storage/backups, and isolated media processing. No Cloudinary, PWA, group calls or new member invitations are required for the final student/demo release. No paid services have been activated. The existing dependency ranges are not locked yet; generate and commit a lockfile after a successful installation for reproducible builds.
+Use local protected storage for development or Cloudinary authenticated storage for hosted media. No paid services are activated by this code. See the Render configuration below. Existing local files are not automatically migrated; old files can be read if the original MEDIA_DIR still exists. The existing dependency ranges are not locked yet; generate and commit a lockfile after successful installation for reproducible builds.
 
 Do not treat this student project as a fully audited production social network. Use synthetic test data and do not expose untrusted uploads publicly until operational and security requirements are addressed.
+
+
+### Render production configuration
+
+One Docker web service serves the frontend and API. Set the following in Render Environment (never commit secrets):
+
+```dotenv
+NODE_ENV=production
+PORT=4000
+TRUST_PROXY=1
+APP_ORIGIN=https://YOUR-SERVICE.onrender.com
+MONGODB_URI=YOUR_ATLAS_URI
+SESSION_SECRET=YOUR_RANDOM_SECRET
+MEDIA_DIR=/tmp/connectloop-media
+FFMPEG_PATH=/usr/bin/ffmpeg
+FFPROBE_PATH=/usr/bin/ffprobe
+MEDIA_STORAGE=cloudinary
+CLOUDINARY_CLOUD_NAME=YOUR_CLOUD_NAME
+CLOUDINARY_API_KEY=YOUR_API_KEY
+CLOUDINARY_API_SECRET=YOUR_API_SECRET
+# Optional: select a STUN provider you permit, e.g.
+# CALL_STUN_URL=stun:stun.l.google.com:19302
+# For cross-network calls, configure a reachable TURN provider:
+# CALL_TURN_URL=turn:YOUR_TURN_HOST:3478?transport=udp
+# CALL_TURN_SECRET=YOUR_COTURN_SHARED_SECRET
+# OR (not both):
+# CALL_TURN_USERNAME=YOUR_MANAGED_USERNAME
+# CALL_TURN_CREDENTIAL=YOUR_MANAGED_CREDENTIAL
+```
+
+Cloudinary uploads use authenticated delivery; existing application authorization checks
+remain in force for posts, stories, profile photos, direct messages and videos.
+The API streams private media without exposing Cloudinary signed URLs to browsers.
+Videos are validated and compressed locally with FFmpeg, stored along with posters,
+and served with byte-range support. Local scratch space is temporary.
+Without Cloudinary credentials use MEDIA_STORAGE=local; Render free filesystem is
+ephemeral. Old missing files cannot be recovered from MongoDB metadata. Cloudinary
+and Render quotas and network latency still apply. Test authenticated delivery in
+your actual Cloudinary environment; CI uses only a disposable MongoDB and local storage.
+
+Calling uses mutual follows, HTTPS, browser permissions and authenticated signaling.
+STUN helps discover peers, but a TURN relay is needed when direct connectivity fails.
+Use an operator-controlled coturn or managed TURN service. Managed static credentials
+are delivered to authenticated call participants, so use scoped/short-lived credentials
+where possible. No external ICE provider is activated automatically. Actual media
+connection must be tested on two devices on different networks; API signaling tests
+do not prove that camera/audio packets can traverse a real network.
