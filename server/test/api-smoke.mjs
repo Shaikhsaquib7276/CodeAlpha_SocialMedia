@@ -11,6 +11,26 @@ if (
   );
 const base = "http://127.0.0.1:4000/api/v1";
 const prefix = "ci" + randomBytes(5).toString("hex");
+const firstSession = await fetch(base + "/auth/session");
+assert.equal(firstSession.status, 200);
+const initial = await firstSession.json();
+assert.match(initial.csrf, /^[a-f0-9]{64}$/);
+const initialCookie = firstSession.headers.get("set-cookie");
+assert.ok(initialCookie?.startsWith("cl.sid="), "Initial session must issue a cookie");
+const cookieHeader = initialCookie.split(";")[0];
+const nextSession = await fetch(base + "/auth/session", {headers: {Cookie: cookieHeader}});
+assert.equal(nextSession.status, 200);
+assert.equal((await nextSession.json()).csrf, initial.csrf, "CSRF token must persist with cookie");
+for (const headers of [
+  {"Content-Type": "application/json", "X-CSRF-Token": initial.csrf},
+  {"Content-Type": "application/json", Cookie: cookieHeader},
+  {"Content-Type": "application/json", Cookie: cookieHeader, "X-CSRF-Token": "0".repeat(64)}
+]) {
+  const denied = await fetch(base + "/auth/register", {method: "POST", headers, body: "{}"});
+  assert.equal(denied.status, 403, "Missing or invalid CSRF/session must still be rejected");
+}
+console.log("Session persistence and CSRF rejection checks passed.");
+
 function client() {
   let cookie = "",
     csrf = "";
