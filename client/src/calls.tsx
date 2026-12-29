@@ -125,7 +125,8 @@ function ActiveCall({
     [muted, setMuted] = useState(false),
     [cameraOff, setCameraOff] = useState(false),
     [sharing, setSharing] = useState(false),
-    [shareBusy, setShareBusy] = useState(false);
+    [shareBusy, setShareBusy] = useState(false),
+    [needsPlayback, setNeedsPlayback] = useState(false);
   const qc = useQueryClient();
   const endRequest = () =>
     api("/calls/" + call.id + "/end", "PUT", { clientId });
@@ -139,6 +140,7 @@ function ActiveCall({
     screenRef.current = null;
     if (localEl.current) localEl.current.srcObject = null;
     if (remoteEl.current) remoteEl.current.srcObject = null;
+    setNeedsPlayback(false);
   }
   async function end() {
     release();
@@ -196,7 +198,7 @@ function ActiveCall({
         if (!alive()) return;
         if (!remote.getTracks().some((t) => t.id === e.track.id))
           remote.addTrack(e.track);
-        void remoteEl.current?.play().catch(() => {});
+        void remoteEl.current?.play().then(() => { if (alive()) setNeedsPlayback(false); }).catch(() => { if (alive()) setNeedsPlayback(true); });
       };
       pc.onconnectionstatechange = () => {
         if (!alive()) return;
@@ -398,7 +400,9 @@ function ActiveCall({
             playsInline
             controls
             aria-label="Remote call media"
+            onPlaying={() => setNeedsPlayback(false)}
           />
+          {needsPlayback && <button type="button" className="follow" onClick={() => void remoteEl.current?.play().then(() => setNeedsPlayback(false)).catch(() => setError("Tap the remote player controls to enable audio."))}>Enable remote audio/video</button>}
         </div>
         <div>
           <span>Your preview</span>
