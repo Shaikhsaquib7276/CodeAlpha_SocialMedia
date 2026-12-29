@@ -22,7 +22,7 @@ export const config = z
         const u = new URL(v);
         return ["http:", "https:"].includes(u.protocol) && u.origin === v;
       }, "APP_ORIGIN must be an HTTP(S) origin without a trailing slash")
-      .default("http://127.0.0.1:5173"),
+      .default(process.env.RENDER_EXTERNAL_URL || "http://127.0.0.1:5173"),
     SMTP_URL: z.string().optional(),
     MAIL_FROM: z.string().optional(),
     MEDIA_DIR: z.string().default("./data/media"),
