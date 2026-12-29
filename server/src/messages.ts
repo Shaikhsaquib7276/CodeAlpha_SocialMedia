@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import path from "node:path";
 import {
   Conversation,
   Message,
@@ -21,7 +20,7 @@ import {
   activityFlags,
 } from "./phase6-policy.mjs";
 import { signal } from "./realtime.js";
-import { config } from "./config.js";
+import { sendMedia } from "./media-storage.js";
 import type { Types } from "mongoose";
 export const messageRouter = Router();
 messageRouter.use("/conversations", auth);
@@ -48,8 +47,6 @@ const sessionKey = (sid: string, clientId: string) =>
   createHash("sha256")
     .update(sid + ":" + clientId)
     .digest("hex");
-const photoPath = (id: Types.ObjectId) =>
-  path.resolve(config.MEDIA_DIR, String(id) + ".webp");
 const notifyPair = (a: Types.ObjectId, b: Types.ObjectId) => {
   void signal(String(a));
   void signal(String(b));
@@ -218,12 +215,7 @@ messageRouter.get(
       !(await Media.exists({ _id: m.imageId, ownerId: m.senderId }))
     )
       throw new HttpError(404, "Image unavailable.");
-    res
-      .type("webp")
-      .set("Cache-Control", "private, no-store")
-      .sendFile(photoPath(m.imageId), (e) => {
-        if (e && !res.headersSent) res.status(404).end();
-      });
+    await sendMedia(req,res,"image",String(m.imageId));
   }),
 );
 messageRouter.patch(
