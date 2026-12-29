@@ -129,6 +129,15 @@ function Auth({ onAuth }: { onAuth: (s: Session) => void }) {
     setBusy(true);
     setError(null);
     try {
+      // Refresh the token from the current browser session, not a stale tab.
+      const fresh = await api<Session>("/auth/session");
+      if (fresh.user) { onAuth(fresh); return; }
+      const confirmed = await api<Session>("/auth/session");
+      if (confirmed.user) { onAuth(confirmed); return; }
+      if (!fresh.csrf || fresh.csrf !== confirmed.csrf) {
+        throw new Error("Session cookie could not be retained. Check that cookies are allowed and the server HTTPS proxy is configured correctly.");
+      }
+      setToken(confirmed.csrf);
       onAuth(
         await api<Session>(
           "/auth/" + (register ? "register" : "login"),
