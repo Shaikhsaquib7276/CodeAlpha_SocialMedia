@@ -204,7 +204,7 @@ function ActiveCall({
         if (pc.connectionState === "failed")
           fail(
             new Error(
-              "Peer connection failed. Check network and TURN settings.",
+              state.iceServers?.some(s => (Array.isArray(s.urls) ? s.urls : [s.urls]).some(url => /^turns?:/.test(url))) ? "Peer connection failed. Check TURN credentials, firewall and network." : "Peer connection failed. Configure a TURN relay for calls across different networks.",
             ),
           );
       };
@@ -264,7 +264,7 @@ function ActiveCall({
             pcRef.current?.connectionState !== "connected" &&
             !everConnected.current
           ) {
-            throw new Error("Call connection timed out.");
+            throw new Error("Call connection timed out. Try again or configure a reachable TURN relay for different networks.");
           }
           void negotiate(state);
           if (
