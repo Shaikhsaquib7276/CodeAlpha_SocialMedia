@@ -52,3 +52,7 @@ jobs:
           node server/test/api-smoke.mjs
       - name: Build container
         run: docker build -t connectloop:ci .
+      - name: Check non-root container media permissions
+        run: |
+          docker run --rm --entrypoint node connectloop:ci -e 'const fs=require("node:fs"); const path=require("node:path"); const assert=require("node:assert/strict"); assert.notEqual(process.getuid(),0); for(const dir of [process.env.MEDIA_DIR,"/app/media"]){const work=fs.mkdtempSync(path.join(dir,"probe-")); try{const f=path.join(work,"image.webp"); fs.writeFileSync(f,"probe",{flag:"wx"}); assert.equal(fs.readFileSync(f,"utf8"),"probe");}finally{fs.rmSync(work,{recursive:true,force:true});}} console.log("Non-root media write checks passed.");'
+
