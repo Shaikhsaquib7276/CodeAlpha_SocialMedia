@@ -124,7 +124,7 @@ if (production) {
   app.use(express.static(root));
   app.get("*", (_req, res) => res.sendFile(path.join(root, "index.html")));
 }
-const errors: ErrorRequestHandler = (err, _req, res, _next) => {
+const errors: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message });
     return;
@@ -141,7 +141,7 @@ const errors: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(err.status).json({ error: "Invalid request body." });
     return;
   }
-  console.error("Request failed:", err.name);
+  console.error("Request failed:", { method: req.method, route: req.route?.path ?? "unmatched", name: err.name, code: typeof err.code === "number" || typeof err.code === "string" ? err.code : undefined });
   res.status(500).json({ error: "Something went wrong." });
 };
 app.use(errors);
