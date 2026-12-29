@@ -41,10 +41,16 @@ export const config = z
       .regex(/^turns?:[^\s]+$/)
       .optional(),
     CALL_TURN_SECRET: z.string().min(24).optional(),
+    CALL_TURN_USERNAME: z.string().min(1).optional(),
+    CALL_TURN_CREDENTIAL: z.string().min(1).optional(),
   })
   .refine(
-    (v) => !!v.CALL_TURN_URL === !!v.CALL_TURN_SECRET,
-    "Set both CALL_TURN_URL and CALL_TURN_SECRET, or neither",
+    (v) => {
+      const shared = !!v.CALL_TURN_SECRET;
+      const managed = !!v.CALL_TURN_USERNAME && !!v.CALL_TURN_CREDENTIAL;
+      return !!v.CALL_TURN_USERNAME === !!v.CALL_TURN_CREDENTIAL && !(shared && managed) && !!v.CALL_TURN_URL === (shared || managed);
+    },
+    "Set TURN URL with either a coturn shared secret or a managed username and credential",
   )
   .refine(v => v.MEDIA_STORAGE !== "cloudinary" || !!(v.CLOUDINARY_CLOUD_NAME && v.CLOUDINARY_API_KEY && v.CLOUDINARY_API_SECRET), "Cloudinary storage requires all three credentials")
   .parse(process.env);
