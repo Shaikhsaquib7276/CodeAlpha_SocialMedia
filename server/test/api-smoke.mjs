@@ -1,6 +1,8 @@
 // Run only against a disposable local test database.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 if (
   process.env.RUN_DISPOSABLE_API_SMOKE !== "1" ||
   process.env.NODE_ENV !== "test" ||
@@ -143,3 +145,56 @@ assert.deepEqual((await a.call("GET", "/feed?mode=interests")).items, []);
 console.log(
   "API smoke passed: registration, follow, group management, interest feed privacy.",
 );
+
+// Production cookie regression: simulate the trusted HTTPS edge over HTTP
+// without relaxing Secure/HttpOnly cookies or contacting a real deployment.
+const productionPort = 4001;
+const productionBase = "http://127.0.0.1:" + productionPort + "/api/v1";
+const productionServer = spawn(process.execPath, ["server/dist/index.js"], {
+  cwd: new URL("../../", import.meta.url),
+  env: {...process.env, NODE_ENV: "production", PORT: String(productionPort),
+    RENDER: "true", RENDER_EXTERNAL_URL: "https://connectloop-ci.onrender.com",
+    TRUST_PROXY: "0", APP_ORIGIN: "https://connectloop-ci.onrender.com"},
+  stdio: "inherit",
+});
+try {
+  let ready = false;
+  for(let i=0;i<60;i++){
+    if(productionServer.exitCode !== null)throw new Error("Production test server stopped");
+    try{
+      const health = await fetch("http://127.0.0.1:"+productionPort+"/api/health", {signal:AbortSignal.timeout(1000)});
+      if(health.ok){ready=true;break;}
+    }catch{}
+    await new Promise(resolve=>setTimeout(resolve,500));
+  }
+  assert.ok(ready,"Production test server started");
+  const insecure = await fetch(productionBase+"/auth/session");
+  assert.equal(insecure.status,503,"Production must not establish sessions over untrusted HTTP");
+  const proxyHeaders = {"X-Forwarded-Proto":"https"};
+  const first = await fetch(productionBase+"/auth/session",{headers:proxyHeaders});
+  assert.equal(first.status,200);
+  const initial = await first.json();
+  const cookie = first.headers.get("set-cookie");
+  assert.ok(cookie?.startsWith("cl.sid="),"Render HTTPS proxy must issue session cookie even with stale TRUST_PROXY=0");
+  assert.match(cookie,/; Secure(?:;|$)/i);
+  assert.match(cookie,/; HttpOnly(?:;|$)/i);
+  assert.match(cookie,/; SameSite=Lax(?:;|$)/i);
+  const headers = {...proxyHeaders,Cookie:cookie.split(";")[0]};
+  const second = await fetch(productionBase+"/auth/session",{headers});
+  assert.equal(second.status,200);
+  assert.equal((await second.json()).csrf,initial.csrf,"Production session token must persist");
+  const registered = await fetch(productionBase+"/auth/register",{
+    method:"POST",headers:{...headers,"Content-Type":"application/json","X-CSRF-Token":initial.csrf},
+    body:JSON.stringify({email:prefix+"prod@example.com",username:prefix+"prod",displayName:"CI Production",password:"Test-only-password!123"})
+  });
+  assert.equal(registered.status,201,"Valid production CSRF registration must succeed");
+  assert.match(registered.headers.get("set-cookie")??"",/; Secure(?:;|$)/i);
+  console.log("Production HTTPS proxy, secure cookie, CSRF persistence and registration checks passed.");
+} finally {
+  if(productionServer.exitCode===null){
+    const exited=once(productionServer,"exit");
+    productionServer.kill("SIGTERM");
+    const force=setTimeout(()=>productionServer.kill("SIGKILL"),12000);
+    try{await exited}finally{clearTimeout(force)}
+  }
+}
