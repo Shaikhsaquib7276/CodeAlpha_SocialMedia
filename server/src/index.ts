@@ -30,6 +30,7 @@ app.disable("x-powered-by");
 const trustedProxy = process.env.RENDER === "true" || config.TRUST_PROXY === "1";
 if (trustedProxy) app.set("trust proxy", 1);
 console.log("Session transport:", { production, trustedProxy, render: process.env.RENDER === "true" });
+console.log("Media and calls configuration:", {storage:config.MEDIA_STORAGE,stun:!!config.CALL_STUN_URL,turn:!!config.CALL_TURN_URL});
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -124,7 +125,8 @@ if (production) {
   app.use(express.static(root));
   app.get("*", (_req, res) => res.sendFile(path.join(root, "index.html")));
 }
-const errors: ErrorRequestHandler = (err, req, res, _next) => {
+const errors: ErrorRequestHandler = (err, req, res, next) => {
+  if (res.headersSent) { next(err); return; }
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message });
     return;
