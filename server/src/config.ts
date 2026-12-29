@@ -12,10 +12,12 @@ export const config = z
       .string()
       .min(32)
       .refine((v) => !v.startsWith("replace-with")),
-    TRUST_PROXY: z.enum(["0", "1"]).default("0"),
+    TRUST_PROXY: z.enum(["0", "1"]).default(process.env.RENDER === "true" ? "1" : "0"),
     APP_ORIGIN: z
       .string()
-      .url()
+      .trim()
+      .transform((v) => v.replace(/\/$/, ""))
+      .pipe(z.string().url())
       .refine((v) => {
         const u = new URL(v);
         return ["http:", "https:"].includes(u.protocol) && u.origin === v;
