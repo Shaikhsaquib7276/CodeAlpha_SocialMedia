@@ -213,6 +213,9 @@ function iceServers(userId: string) {
         .digest("base64"),
     });
   }
+  if (config.CALL_TURN_URL && config.CALL_TURN_USERNAME && config.CALL_TURN_CREDENTIAL) {
+    servers.push({ urls:config.CALL_TURN_URL, username:config.CALL_TURN_USERNAME, credential:config.CALL_TURN_CREDENTIAL });
+  }
   return servers;
 }
 callsRouter.post(
