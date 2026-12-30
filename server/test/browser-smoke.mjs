@@ -232,11 +232,11 @@ try {
   const privatePreview=p.getByRole("checkbox",{name:"Show private message preview"});
   await privatePreview.waitFor();
   assert.equal(await privatePreview.isChecked(),false);
-  await Promise.all([p.waitForResponse(res=>res.url().endsWith("/api/v1/push/preferences")&&res.request().method()==="PATCH"&&res.ok()),privatePreview.check()]);
+  await Promise.all([p.waitForResponse(res=>res.url().endsWith("/api/v1/push/preferences")&&res.request().method()==="PATCH"&&res.ok()),privatePreview.click()]);
   await p.reload();
   await p.getByRole("checkbox",{name:"Show private message preview"}).waitFor();
   assert.equal(await p.getByRole("checkbox",{name:"Show private message preview"}).isChecked(),true);
-  await p.getByRole("checkbox",{name:"Show private message preview"}).uncheck();
+  await Promise.all([p.waitForResponse(res=>res.url().endsWith("/api/v1/push/preferences")&&res.request().method()==="PATCH"&&res.ok()),p.getByRole("checkbox",{name:"Show private message preview"}).click()]);
   console.log("Notification preferences render, persist and keep previews off by default.");
   console.log("Optional background notification settings render without Firebase credentials.");
   const q=await b.ctx.newPage();
