@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
-import { api, currentToken, type User, type Page } from "./api";
+import { api, currentToken, setToken, type User, type Page } from "./api";
 const err = (e: unknown) =>
   e instanceof Error ? e.message : "Something went wrong.";
 export function useRealtime(userId: string) {
@@ -68,6 +68,8 @@ export function Recovery({ onDone }: { onDone: () => void }) {
     [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const mail=useQuery({queryKey:["recoveryAvailability"],queryFn:()=>api<{enabled:boolean}>("/auth/recovery/config")});
+  const [confirmPassword,setConfirmPassword]=useState("");
   useEffect(() => {
     if (
       location.hash.startsWith("#reset=") ||
@@ -84,14 +86,17 @@ export function Recovery({ onDone }: { onDone: () => void }) {
             ? "Choose a new password"
             : "Verify your email"}
       </h1>
+      {mode==="forgot"&&mail.data?.enabled===false&&<p role="status" className="small">Password recovery email is not configured by the administrator yet. Google users can still sign in through Google.</p>}
       <form
         className="formstack"
         onSubmit={async (e) => {
           e.preventDefault();
           const data = Object.fromEntries(new FormData(e.currentTarget));
+          if(mode==="reset"&&data.password!==confirmPassword){setError("Passwords do not match.");return;}
           setBusy(true);
           setError("");
           try {
+            const fresh=await api<{csrf:string}>("/auth/session");setToken(fresh.csrf);
             const r = await api<{ message: string }>(
               mode === "forgot"
                 ? "/auth/forgot"
@@ -133,7 +138,8 @@ export function Recovery({ onDone }: { onDone: () => void }) {
             />
           </label>
         )}
-        <button className="primary" disabled={busy || !!message}>
+        {mode==="reset"&&<label>Confirm new password<input className="field" type="password" minLength={12} maxLength={72} required autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label>}
+        <button className="primary" disabled={busy || !!message || (mode==="forgot"&&!mail.data?.enabled)}>
           {mode === "forgot"
             ? "Send recovery link"
             : mode === "reset"
