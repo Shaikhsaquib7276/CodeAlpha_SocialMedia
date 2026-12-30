@@ -85,6 +85,10 @@ const eligible=await a.call("GET","/groups/eligible");
 assert.ok(eligible.items.some(u=>u.id===b.user.id));
 assert.ok(eligible.items.some(u=>u.id===c.user.id));
 assert.ok(!eligible.items.some(u=>u.id===a.user.id));
+const smallGroup=await a.call("POST","/groups",{name:"One selected contact",members:[b.user.id]},201);
+await b.call("GET","/groups/"+smallGroup.id+"/messages");
+await c.call("GET","/groups/"+smallGroup.id+"/messages",undefined,404);
+await a.call("GET","/admin/overview",undefined,403);
 const group = await a.call(
   "POST",
   "/groups",
@@ -291,7 +295,19 @@ try {
     assert.equal((await a.call("PUT","/calls/"+call.id+"/state",{clientId:calleeId})).offer,offer);
     await a.call("PUT","/calls/"+call.id+"/signal",{clientId:calleeId,type:"answer",sdp:answer},204);
     assert.equal((await prodJson("PUT","/calls/"+call.id+"/state",{clientId:callerId})).answer,answer);
+    const resume="/calls/"+call.id+"/resume";
+    await c.call("PUT",resume,{clientId:randomUUID()},404);
+    await a.call("PUT",resume,{clientId:randomUUID()},403);
+    const restored=await prodJson("PUT",resume,{clientId:callerId});
+    assert.equal(restored.id,call.id);
+    assert.equal(restored.epoch,1);
+    const reset=await a.call("PUT","/calls/"+call.id+"/state",{clientId:calleeId});
+    assert.equal(reset.epoch,1);assert.equal(reset.offer,null);assert.equal(reset.answer,null);assert.deepEqual(reset.candidates,[]);
+    await prodJson("PUT",path,{clientId:callerId,epoch:0,candidates:[candidate]},409);
+    await prodJson("PUT","/calls/"+call.id+"/signal",{clientId:callerId,epoch:1,type:"offer",sdp:offer},204);
+    await a.call("PUT","/calls/"+call.id+"/signal",{clientId:calleeId,epoch:1,type:"answer",sdp:answer},204);
     await prodJson("PUT","/calls/"+call.id+"/end",{clientId:callerId},204);
+    await prodJson("PUT",resume,{clientId:callerId},409);
   }
   console.log("Production registration, posts, images, profile photos, stories, video processing/range, chat images and authenticated audio/video call signaling passed (local media; no external ICE network).");
 
