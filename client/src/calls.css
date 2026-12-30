@@ -89,3 +89,6 @@
     display: none;
   }
 }
+
+.cl8-videos.audio { grid-template-columns: minmax(0,1fr); }
+.cl8-videos audio { display:block; width:100%; min-height:48px; }

@@ -52,6 +52,7 @@ jobs:
           node server/test/api-smoke.mjs
       - name: Browser playback and WebRTC smoke
         run: |
+          sudo apt-get install -y coturn
           npm install --no-save --package-lock=false playwright
           google-chrome --version
           node server/test/browser-smoke.mjs

@@ -56,7 +56,8 @@ function useIncoming() {
   return useQuery({
     queryKey: incomingKey,
     queryFn: () => api<{ items: Incoming[] }>("/calls/incoming"),
-    refetchInterval: 5000,
+    refetchInterval: 2500,
+    refetchIntervalInBackground: true,
     staleTime: 0,
     retry: false,
   });
@@ -115,6 +116,7 @@ function ActiveCall({
   const { call, clientId } = selected;
   const localEl = useRef<HTMLVideoElement>(null),
     remoteEl = useRef<HTMLVideoElement>(null),
+    remoteAudio = useRef<HTMLAudioElement>(null),
     pcRef = useRef<RTCPeerConnection | null>(null),
     mediaRef = useRef<MediaStream | null>(null),
     screenRef = useRef<MediaStream | null>(null),
@@ -130,6 +132,7 @@ function ActiveCall({
   const qc = useQueryClient();
   const endRequest = () =>
     api("/calls/" + call.id + "/end", "PUT", { clientId });
+  const remoteMedia = () => call.kind === "audio" ? remoteAudio.current : remoteEl.current;
   function release() {
     live.current = false;
     pcRef.current?.close();
@@ -139,7 +142,8 @@ function ActiveCall({
     screenRef.current?.getTracks().forEach((t) => t.stop());
     screenRef.current = null;
     if (localEl.current) localEl.current.srcObject = null;
-    if (remoteEl.current) remoteEl.current.srcObject = null;
+    const element = remoteMedia();
+    if (element) element.srcObject = null;
     setNeedsPlayback(false);
   }
   async function end() {
@@ -176,6 +180,7 @@ function ActiveCall({
         throw new Error(
           "Camera and microphone require HTTPS or localhost and a supported browser.",
         );
+      setConnection("Requesting camera/microphone");
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video:
@@ -189,16 +194,23 @@ function ActiveCall({
       }
       mediaRef.current = stream;
       if (localEl.current) localEl.current.srcObject = stream;
+      setConnection("Connecting");
       const pc = new RTCPeerConnection({ iceServers: state.iceServers ?? [] });
       pcRef.current = pc;
       for (const track of stream.getTracks()) pc.addTrack(track, stream);
       const remote = new MediaStream();
-      if (remoteEl.current) remoteEl.current.srcObject = remote;
+      const playRemote = () => {
+        const element = remoteMedia();
+        if (!alive() || !element || !remote.getTracks().length) return;
+        if (element.srcObject !== remote) element.srcObject = remote;
+        void element.play().then(() => { if (alive()) setNeedsPlayback(false); })
+          .catch(() => { if (alive()) setNeedsPlayback(true); });
+      };
       pc.ontrack = (e) => {
         if (!alive()) return;
-        if (!remote.getTracks().some((t) => t.id === e.track.id))
-          remote.addTrack(e.track);
-        void remoteEl.current?.play().then(() => { if (alive()) setNeedsPlayback(false); }).catch(() => { if (alive()) setNeedsPlayback(true); });
+        if (!remote.getTracks().some((t) => t.id === e.track.id)) remote.addTrack(e.track);
+        e.track.addEventListener("unmute",playRemote);
+        playRemote();
       };
       pc.onconnectionstatechange = () => {
         if (!alive()) return;
@@ -286,6 +298,12 @@ function ActiveCall({
             everConnected.current = true;
         }
       } catch (e) {
+        if (!alive()) return;
+        // Retry brief transport outages; the watchdog still enforces the session deadline.
+        if (e instanceof TypeError && Date.now() - lastState < 15000) {
+          timer = window.setTimeout(() => void poll(), 2000);
+          return;
+        }
         fail(e);
         return;
       }
@@ -394,15 +412,15 @@ function ActiveCall({
       <div className={"cl8-videos " + (call.kind === "audio" ? "audio" : "")}>
         <div>
           <span>Remote participant</span>
-          <video
+          {call.kind === "audio" ? <audio ref={remoteAudio} autoPlay controls aria-label="Remote call media" onPlaying={() => setNeedsPlayback(false)} /> : <video
             ref={remoteEl}
             autoPlay
             playsInline
             controls
             aria-label="Remote call media"
             onPlaying={() => setNeedsPlayback(false)}
-          />
-          {needsPlayback && <button type="button" className="follow" onClick={() => void remoteEl.current?.play().then(() => setNeedsPlayback(false)).catch(() => setError("Tap the remote player controls to enable audio."))}>Enable remote audio/video</button>}
+          />}
+          {needsPlayback && <button type="button" className="follow" onClick={() => void remoteMedia()?.play().then(() => setNeedsPlayback(false)).catch(() => setError("Tap the remote player controls to enable audio."))}>Enable remote audio/video</button>}
         </div>
         <div>
           <span>Your preview</span>
