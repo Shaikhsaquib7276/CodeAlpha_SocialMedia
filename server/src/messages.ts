@@ -1,3 +1,4 @@
+import {pushToUser} from "./push.js";
 import { Router } from "express";
 import { z } from "zod";
 import { createHash } from "node:crypto";
@@ -176,13 +177,14 @@ messageRouter.post(
       !(await Media.exists({ _id: payload.imageId, ownerId: viewer }))
     )
       throw new HttpError(400, "Invalid image.");
-    let m;
+    let m,created=false;
     try {
       m = await Message.create({
         ...payload,
         conversationId: c._id,
         senderId: viewer,
       });
+      created=true;
     } catch (e: any) {
       if (e.code !== 11000) throw e;
       m = await Message.findOne({
@@ -199,6 +201,7 @@ messageRouter.post(
     );
     notifyPair(viewer, other);
     res.status(201).json(messageView(m, viewer));
+    if(created)void pushToUser(String(other),"message","/messages/"+c._id,String(viewer));
   }),
 );
 messageRouter.get(
