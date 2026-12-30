@@ -156,7 +156,7 @@ const productionServer = spawn(process.execPath, ["server/dist/index.js"], {
     RENDER: "true", RENDER_EXTERNAL_URL: "https://connectloop-ci.onrender.com",
     TRUST_PROXY: "0", APP_ORIGIN: "https://connectloop-ci.onrender.com",
     MEDIA_STORAGE:"local", CALL_STUN_URL:"stun:stun.example.invalid:3478",
-    CALL_TURN_URL:"turn:turn.example.invalid:3478", CALL_TURN_USERNAME:"ci-user", CALL_TURN_CREDENTIAL:"ci-only-credential"},
+    CALL_TURN_URL:"turn:turn.example.invalid:3478,turns:turn.example.invalid:443?transport=tcp", CALL_TURN_USERNAME:"ci-user", CALL_TURN_CREDENTIAL:"ci-only-credential"},
   stdio: "inherit",
 });
 try {
@@ -263,7 +263,7 @@ try {
     await a.call("PUT","/calls/"+call.id+"/accept",{clientId:calleeId});
     const state=await prodJson("PUT","/calls/"+call.id+"/state",{clientId:callerId});
     assert.equal(state.status,"accepted");
-    assert.deepEqual(state.iceServers,[{urls:"stun:stun.example.invalid:3478"},{urls:"turn:turn.example.invalid:3478",username:"ci-user",credential:"ci-only-credential"}]);
+    assert.deepEqual(state.iceServers,[{urls:"stun:stun.example.invalid:3478"},{urls:["turn:turn.example.invalid:3478","turns:turn.example.invalid:443?transport=tcp"],username:"ci-user",credential:"ci-only-credential"}]);
     const offer="v=0\r\ns=CI offer\r\n",answer="v=0\r\ns=CI answer\r\n";
     await prodJson("PUT","/calls/"+call.id+"/signal",{clientId:callerId,type:"offer",sdp:offer},204);
     assert.equal((await a.call("PUT","/calls/"+call.id+"/state",{clientId:calleeId})).offer,offer);
