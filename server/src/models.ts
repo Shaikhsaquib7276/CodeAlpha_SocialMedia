@@ -23,6 +23,7 @@ const userSchema = new Schema(
       default: "user",
     },
     status: { type: String, enum: ["active", "suspended"], default: "active" },
+    accountActions: {type:[{actorId:Schema.Types.ObjectId,action:String,note:String,at:Date}],default:[],select:false},
   },
   { timestamps: true },
 );
