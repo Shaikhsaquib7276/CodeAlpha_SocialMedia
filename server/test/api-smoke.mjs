@@ -219,7 +219,7 @@ const productionServer = spawn(process.execPath, ["--import","./server/test/push
   env: {...process.env, NODE_ENV: "production", PORT: String(productionPort),
     RENDER: "true", RENDER_EXTERNAL_URL: "https://connectloop-ci.onrender.com",
     TRUST_PROXY: "0", APP_ORIGIN: "https://connectloop-ci.onrender.com",
-    CI_PUSH_LOG:pushLog,FCM_WEB_CONFIG:JSON.stringify(publicWeb),FCM_VAPID_PUBLIC_KEY:ecdh.getPublicKey().toString("base64url"),
+    GOOGLE_CLIENT_ID:"ci-google-client",GOOGLE_CLIENT_SECRET:"ci-google-secret",CI_GOOGLE_EXISTING_EMAIL:prefix+"prod@example.com",CI_PUSH_LOG:pushLog,FCM_WEB_CONFIG:JSON.stringify(publicWeb),FCM_VAPID_PUBLIC_KEY:ecdh.getPublicKey().toString("base64url"),
     FCM_SERVICE_ACCOUNT_JSON:JSON.stringify({project_id:"connectloop-ci",client_email:"ci@example.com",private_key:privateKey}),
     MEDIA_STORAGE:"local", CALL_STUN_URL:"stun:stun.example.invalid:3478",
     CALL_TURN_URL:"turn:turn.example.invalid:3478,turns:turn.example.invalid:443?transport=tcp", CALL_TURN_USERNAME:"ci-user", CALL_TURN_CREDENTIAL:"ci-only-credential"},
@@ -260,6 +260,38 @@ try {
   const account = await registered.json();
   const signedCookie = registered.headers.get("set-cookie").split(";")[0];
   const signedHeaders = {...proxyHeaders, Cookie:signedCookie, "X-CSRF-Token":account.csrf};
+  assert.equal((await (await fetch(productionBase+"/auth/google/config",{headers:proxyHeaders})).json()).enabled,true);
+  async function googleStart(){
+    const init=await fetch(productionBase+"/auth/session",{headers:proxyHeaders});
+    const session=await init.json();
+    const headers={...proxyHeaders,Cookie:init.headers.get("set-cookie").split(";")[0],"X-CSRF-Token":session.csrf};
+    const response=await fetch(productionBase+"/auth/google/start",{method:"POST",headers});
+    assert.equal(response.status,200);
+    const url=new URL((await response.json()).url);
+    assert.equal(url.origin,"https://accounts.google.com");assert.equal(url.searchParams.get("code_challenge_method"),"S256");
+    assert.equal(url.searchParams.get("scope"),"openid email profile");
+    const state=url.searchParams.get("state");assert.equal(state.length,43);
+    return {headers,state};
+  }
+  const callbackGoogle=(flow,code,state=flow.state)=>fetch(productionBase+"/auth/google/callback?"+new URLSearchParams({code,state}),{headers:flow.headers,redirect:"manual"});
+  const forged=await googleStart();
+  assert.match((await callbackGoogle(forged,"ci-google-new","bad-state")).headers.get("location"),/#google=invalid$/);
+  assert.match((await callbackGoogle(forged,"ci-google-new")).headers.get("location"),/#google=invalid$/);
+  const collision=await googleStart();
+  assert.match((await callbackGoogle(collision,"ci-google-existing")).headers.get("location"),/#google=existing$/);
+  const unverified=await googleStart();
+  assert.match((await callbackGoogle(unverified,"ci-google-unverified")).headers.get("location"),/#google=unverified$/);
+  async function googleLogin(){
+    const result=await callbackGoogle(await googleStart(),"ci-google-new");
+    assert.equal(result.status,303);assert.equal(result.headers.get("location"),"https://connectloop-ci.onrender.com/");
+    const session=await fetch(productionBase+"/auth/session",{headers:{...proxyHeaders,Cookie:result.headers.get("set-cookie").split(";")[0]}});
+    return (await session.json()).user;
+  }
+  const googleUser=await googleLogin();
+  assert.ok(googleUser.id&&googleUser.emailVerified);
+  assert.equal((await googleLogin()).id,googleUser.id,"Google sign-in must reuse the same subject");
+  console.log("Google OAuth mock: state, replay, verified identity, collision protection and returning login passed.");
+
   const publish = async (text, mediaIds = []) => {
     const response = await fetch(productionBase+"/posts", {
       method:"POST",headers:{...signedHeaders,"Content-Type":"application/json"},
@@ -406,6 +438,11 @@ try {
   await prodJson("GET","/conversations/000000000000000000000000",undefined,404);
   await prodJson("GET","/conversations/"+pushConversation.id+"/messages");
   assert.equal((await inboxItem()).unread,1,"Opening a thread must not share a read receipt");
+  await prodJson("PUT","/conversations/"+pushConversation.id+"/seen",{messageId:inboxMessage.id},204);
+  assert.equal((await inboxItem()).unread,0,"Private seen must clear the inbox");
+  const senderThread=await otherJson("GET","/conversations/"+pushConversation.id+"/messages");
+  assert.equal(senderThread.items.find(m=>m.id===inboxMessage.id).read,false,"Private seen must not disclose a receipt");
+
   await prodJson("PUT","/conversations/"+pushConversation.id+"/read",{messageId:inboxMessage.id},204);
   assert.equal((await inboxItem()).unread,0);
   const senderInbox=(await otherJson("GET","/conversations")).items.find(c=>c.id===pushConversation.id);

@@ -111,13 +111,13 @@ messageRouter.get(
       const [u,latest,receipt] = await Promise.all([
         User.findOne({ _id: other, status: "active" }),
         Message.findOne({conversationId:c._id}).sort({_id:-1}).select("text imageId senderId deletedAt createdAt").lean(),
-        DirectReceipt.findOne({conversationId:c._id,userId:viewer}).select("lastReadId").lean()
+        DirectReceipt.findOne({conversationId:c._id,userId:viewer}).select("lastReadId lastSeenId").lean()
       ]);
       if(!u)continue;
-      // Only messages from the other participant, after the last explicitly
-      // shared receipt. Never turn opening the conversation into a read receipt.
+      // Private seen state clears the inbox without disclosing read receipts.
+      const seen=[receipt?.lastSeenId,receipt?.lastReadId].filter(Boolean).sort((a,b)=>String(a).localeCompare(String(b))).at(-1);
       const unread=await Message.countDocuments({conversationId:c._id,senderId:other,deletedAt:{$exists:false},
-        ...(receipt?{_id:{$gt:receipt.lastReadId}}:{})});
+        ...(seen?{_id:{$gt:seen}}:{})});
       items.push({
         id:String(c._id),other:safeUser(u),updatedAt:c.updatedAt,unread,
         latest:latest?{text:latest.deletedAt?"Message removed":(latest.text??"").slice(0,160),
@@ -159,11 +159,12 @@ messageRouter.get(
           messageView(
             m,
             viewer,
-            receipt ? String(receipt.lastReadId) : undefined,
+            receipt?.lastReadId ? String(receipt.lastReadId) : undefined,
           ),
         ),
       nextCursor: rows.length > 50 ? String(rows[49]._id) : null,
-      ownLastReadId: ownReceipt ? String(ownReceipt.lastReadId) : null,
+      ownLastReadId: ownReceipt?.lastReadId ? String(ownReceipt.lastReadId) : null,
+      ownLastSeenId: [ownReceipt?.lastSeenId,ownReceipt?.lastReadId].filter(Boolean).map(String).sort().at(-1)??null,
     });
   }),
 );
@@ -303,6 +304,17 @@ messageRouter.delete(
     res.status(204).end();
   }),
 );
+messageRouter.put("/conversations/:id/seen",wrap(async(req,res)=>{
+ const viewer=me(req),{c,other}=await conversation(oid(req.params.id),viewer);
+ const messageId=oid(z.object({messageId:objectId}).strict().parse(req.body).messageId);
+ if(!await Message.exists({_id:messageId,conversationId:c._id,senderId:other,deletedAt:{$exists:false}}))throw new HttpError(404,"Message unavailable.");
+ const filter={conversationId:c._id,userId:viewer};
+ let changed=false;
+ try{const result=await DirectReceipt.updateOne(filter,{$max:{lastSeenId:messageId},$setOnInsert:filter},{upsert:true});changed=!!(result.modifiedCount||result.upsertedCount);}
+ catch(e:any){if(e.code!==11000)throw e;changed=!!(await DirectReceipt.updateOne(filter,{$max:{lastSeenId:messageId}})).modifiedCount;}
+ if(changed)void signal(String(viewer));
+ res.status(204).end();
+}));
 messageRouter.put(
   "/conversations/:id/read",
   wrap(async (req, res) => {
@@ -325,7 +337,7 @@ messageRouter.put(
     try {
       const r = await DirectReceipt.updateOne(
         filter,
-        { $max: { lastReadId: messageId }, $setOnInsert: filter },
+        { $max: { lastReadId: messageId, lastSeenId: messageId }, $setOnInsert: filter },
         { upsert: true },
       );
       changed = !!(r.modifiedCount || r.upsertedCount);
@@ -333,7 +345,7 @@ messageRouter.put(
       if (e.code !== 11000) throw e;
       changed = !!(
         await DirectReceipt.updateOne(filter, {
-          $max: { lastReadId: messageId },
+          $max: { lastReadId: messageId, lastSeenId: messageId },
         })
       ).modifiedCount;
     }

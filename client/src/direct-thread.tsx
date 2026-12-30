@@ -20,7 +20,7 @@ type Message = {
   deleted: boolean;
   read: boolean;
 };
-type MessagePage = Page<Message> & { ownLastReadId: string | null };
+type MessagePage = Page<Message> & { ownLastReadId: string | null; ownLastSeenId?: string | null };
 type Activity = { active: boolean; typing: boolean };
 function Bubble({ m, user, id }: { m: Message; user: User; id: string }) {
   const qc = useQueryClient(),
@@ -246,6 +246,24 @@ export function DirectThread({
     .find((m) => m.senderId !== user.id && !m.deleted);
   const ownMarker = q.data?.pages[0]?.ownLastReadId;
   const canRead = !!latest && (!ownMarker || latest.id > ownMarker);
+  // Private seen marker is independent of the explicitly shared receipt.
+  const lastSeen=q.data?.pages[0]?.ownLastSeenId;
+  const seenInFlight=useRef("");
+  useEffect(()=>{
+    if(!latest||q.isError||!atBottom||lastSeen&&latest.id<=lastSeen)return;
+    const messageId=latest.id;
+    function acknowledge(){
+      if(document.visibilityState!=="visible"||!document.hasFocus()||!pinnedBottom.current||seenInFlight.current===messageId)return;
+      seenInFlight.current=messageId;
+      void api("/conversations/"+id+"/seen","PUT",{messageId}).then(async()=>{
+        qc.setQueryData<import("@tanstack/react-query").InfiniteData<MessagePage>>(["messages",id],old=>old?{...old,pages:old.pages.map((p,i)=>i===0?{...p,ownLastSeenId:!p.ownLastSeenId||messageId>p.ownLastSeenId?messageId:p.ownLastSeenId}:p)}:old);
+        await Promise.all([qc.invalidateQueries({queryKey:["conversations"]}),qc.invalidateQueries({queryKey:["pushUnread"]})]);
+        if("serviceWorker" in navigator){const worker=await navigator.serviceWorker.getRegistration();if(worker){const notifications=await worker.getNotifications();for(const n of notifications)if(n.data?.path==="/messages/"+id||n.data?.FCM_MSG?.data?.path==="/messages/"+id)n.close();}}
+      }).catch(()=>{}).finally(()=>{if(seenInFlight.current===messageId)seenInFlight.current="";});
+    }
+    acknowledge();window.addEventListener("focus",acknowledge);document.addEventListener("visibilitychange",acknowledge);
+    return()=>{window.removeEventListener("focus",acknowledge);document.removeEventListener("visibilitychange",acknowledge);};
+  },[id,latest?.id,lastSeen,atBottom,q.isError,qc]);
   async function markRead() {
     if (!latest) return;
     setError("");
@@ -253,7 +271,7 @@ export function DirectThread({
       await api("/conversations/" + id + "/read", "PUT", {
         messageId: latest.id,
       });
-      await Promise.all([qc.invalidateQueries({ queryKey: ["messages", id] }),qc.invalidateQueries({queryKey:["conversations"]})]);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["messages", id] }),qc.invalidateQueries({queryKey:["conversations"]}),qc.invalidateQueries({queryKey:["pushUnread"]})]);
     } catch (e) {
       setError(err(e));
     }
