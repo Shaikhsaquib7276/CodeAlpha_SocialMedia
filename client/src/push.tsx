@@ -108,8 +108,9 @@ export function usePushRefresh(userId:string){
     await api("/push/device","PUT",{token});
     if(disposed||id!==revision)return;
     unsubscribe=messaging.onMessage(payload=>{
-      // Foreground content stays in the existing authenticated UI. Only test
-      // notifications intentionally appear in the OS tray while focused.
+      // Firebase routes messages to onMessage rather than automatically
+      // displaying them when a ConnectLoop tab is visible. Display the same
+      // privacy-safe alert here, including real messages and calls.
       for(const name of ["notifications","conversations","messages","groupMessages","calls"])void qc.invalidateQueries({queryKey:[name]});
       if(payload.data?.kind==="test")void registration.showNotification("ConnectLoop",{body:"This is your ConnectLoop test notification.",icon:"/favicon.svg",tag:"cl-test"}).catch(()=>{});
       else if(document.visibilityState==="visible"&&(["audio","video"].includes(payload.data?.kind??"")||payload.data?.path!==location.pathname+location.search)){

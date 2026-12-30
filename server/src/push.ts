@@ -157,7 +157,13 @@ export async function pushToUser(userId:string,kind:Kind,path:string,actorId?:st
   await Promise.allSettled(devices.map(async d=>{
     const result=await deliver(d.token,kind,path,alert);
     if(result==="gone")await Device.deleteOne({_id:d._id,userId,sessionHash:d.sessionHash});
+    return result;
   }));
+  // Aggregate outcomes only: no user IDs, tokens, credentials or message text.
+  console.info("FCM event delivery",{kind,devices:devices.length,
+    accepted:results.filter(r=>r.status==="fulfilled"&&r.value==="sent").length,
+    expired:results.filter(r=>r.status==="fulfilled"&&r.value==="gone").length,
+    failed:results.filter(r=>r.status==="rejected"||(r.status==="fulfilled"&&r.value==="failed")).length});
  }catch{console.warn("Push delivery unavailable.");}finally{activeJobs--;}
 }
 export const pushRouter=Router();
