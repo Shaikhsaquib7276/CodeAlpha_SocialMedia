@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -338,7 +339,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     }
                     Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); user = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
                 } else {
-                    if (tab == "Feed" && thread == null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (tab == "Feed" && thread == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("discover" to "For you", "following" to "Following", "saved" to "Saved", "reels" to "Reels").forEach { (value, label) -> FilterChip(selected = feedMode == value, enabled = !busy, onClick = { feedMode = value; run { load() } }, label = { Text(label) }) }
                     }
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -351,7 +352,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                     Surface(shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp), color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) { Column(Modifier.widthIn(max = 280.dp).padding(12.dp)) {
                                         Text(if (item.optBoolean("deleted")) "Message removed" else item.optString("text").ifBlank { if (item.optBoolean("hasImage")) "[Image]" else "" })
                                         if (item.optBoolean("hasImage") && !item.optBoolean("deleted")) RemoteImage(api, "/conversations/" + currentThread.getString("id") + "/messages/" + item.getString("id") + "/image")
-                                        Text(item.optString("createdAt").substringAfter("T", "").take(5) + if (mine && !item.optBoolean("deleted")) (if (item.optBoolean("read")) " · Seen" else " · Sent") else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End))
+                                        Text(localMessageTime(item.optString("createdAt")) + if (mine && !item.optBoolean("deleted")) (if (item.optBoolean("read")) " · Seen" else " · Sent") else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End))
                                     } }
                                 }
                             } else {
@@ -466,3 +467,9 @@ private fun RemoteImage(api: Api, path: String) {
     LaunchedEffect(path) { try { bitmap = api.image(path) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
     bitmap?.let { Image(it.asImageBitmap(), contentDescription = "Attached image", modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp), contentScale = ContentScale.Fit) }
 }
+
+private fun localMessageTime(value: String): String = try {
+    val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+    val date = parser.parse(value)
+    if (date == null) "" else java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(date)
+} catch (_: Exception) { "" }

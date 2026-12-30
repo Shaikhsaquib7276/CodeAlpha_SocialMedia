@@ -76,7 +76,7 @@ class Api(context: Context) {
         if (csrf.isBlank()) return null
         return runCatching {
             val options = IO.Options.builder().setAuth(mapOf<String, String>("csrf" to csrf))
-                .setCallFactory(client).setWebSocketFactory(client).setForceNew(true).setReconnection(true).build()
+                .setForceNew(true).setReconnection(true).build().apply { callFactory = client; webSocketFactory = client }
             IO.socket(java.net.URI.create("https://connectloop.onrender.com"), options).apply {
                 on(Socket.EVENT_CONNECT) { event("connected") }
                 on(Socket.EVENT_DISCONNECT) { event("disconnected") }

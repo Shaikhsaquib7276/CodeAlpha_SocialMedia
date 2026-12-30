@@ -19,3 +19,6 @@ Socket.IO authenticated with existing cookie jar and CSRF, lifecycle-gated conne
 
 ## Phase 4 video completion pass
 Added MP4/WebM selection, bounded temporary-file upload, authenticated Media3 playback in a dialog, poster and reels feed filter. Actual playback/transcoding and lifecycle testing pending. Reels are a feed filter, not an immersive vertical player. No backend deployment changes.
+
+## v0.6.1 build stabilization
+Fixed Socket.IO builder compilation failure by setting inherited OkHttp factories on options. Added APK signature verification and emulator launch smoke test before APK upload. Updated message time display and scrollable feed filters. Runtime tests for accounts, media, and calls remain separate.
