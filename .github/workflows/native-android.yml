@@ -27,7 +27,8 @@ jobs:
         working-directory: android-native
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Verify APK signature
-        run: "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify android-native/app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify android-native/app/build/outputs/apk/debug/app-debug.apk
       - name: Enable KVM for emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
