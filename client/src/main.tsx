@@ -58,6 +58,7 @@ import {
   Moderation,
 } from "./phase5";
 import { VideoPlayer, SharePost, ReelComposer } from "./phase7";
+import { MediaGallery, LinkedText } from "./media-ui";
 import { Film, Phone } from "lucide-react";
 import { CallsPage, IncomingCallBanner } from "./calls";
 import { InterestSettings } from "./phase9";
@@ -470,7 +471,7 @@ function PostCard({ post, user }: { post: Post; user: User }) {
             </div>
           </form>
         ) : (
-          <p>{post.text}</p>
+          <p><LinkedText text={post.text}/></p>
         )}
         {!!post.hashtags?.length && (
           <div className="cl-tags">
@@ -484,20 +485,7 @@ function PostCard({ post, user }: { post: Post; user: User }) {
         <ErrorLine error={action.error} />
       </div>
       {!!post.mediaIds?.length && (
-        <div className="cl-media">
-          {post.mediaIds.map((id, i) => (
-            <img
-              key={id}
-              src={`/api/v1/posts/${post.id}/media/${id}`}
-              loading="lazy"
-              alt={
-                post.text
-                  ? `Image ${i + 1} accompanying: ${post.text.slice(0, 120)}`
-                  : `Post image ${i + 1}`
-              }
-            />
-          ))}
-        </div>
+        <div className="cl-media"><MediaGallery items={post.mediaIds.map((id,i)=>({src:`/api/v1/posts/${post.id}/media/${id}`,alt:`Post image ${i+1}`}))}/></div>
       )}
       {post.hasVideo && <VideoPlayer post={post} />}
       <div className="stats">
@@ -534,7 +522,7 @@ function PostCard({ post, user }: { post: Post; user: User }) {
           Save
         </button>
       </div>
-      {post.hasVideo && <SharePost id={post.id} />}{" "}
+      <div className="cl-postlinks"><Link className="link" to={"/posts/"+post.id}>View post</Link><SharePost id={post.id}/></div>
       {post.author.id !== user.id && (
         <ReportButton targetType="post" targetId={post.id} />
       )}{" "}
