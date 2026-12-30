@@ -85,6 +85,30 @@ class Api(context: Context) {
             }
         }.getOrNull()
     }
+    suspend fun uploadVideo(context: android.content.Context, uri: android.net.Uri): String = withContext(Dispatchers.IO) {
+        val type = context.contentResolver.getType(uri)
+        require(type in listOf("video/mp4", "video/webm")) { "Choose MP4 or WebM." }
+        val temp = java.io.File.createTempFile("upload", ".video", context.cacheDir)
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output ->
+                val buffer = ByteArray(8192); var total = 0L
+                while (true) { val n = input.read(buffer); if (n < 0) break; total += n; require(total <= 30L * 1024 * 1024) { "Video too large." }; output.write(buffer, 0, n) }
+            } } ?: error("Cannot open video.")
+            require(temp.length() > 0) { "Empty video." }
+            val body = object : RequestBody() {
+                override fun contentType() = type!!.toMediaType()
+                override fun contentLength() = temp.length()
+                override fun writeTo(sink: okio.BufferedSink) { temp.inputStream().use { input -> val buffer = ByteArray(8192); while (true) { val n = input.read(buffer); if (n < 0) break; sink.write(buffer, 0, n) } } }
+            }
+            val req = Request.Builder().url("https://connectloop.onrender.com/api/v1/videos").header("X-CSRF-Token", csrf).post(body).build()
+            client.newBuilder().callTimeout(180, TimeUnit.SECONDS).build().newCall(req).execute().use { response ->
+                val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrElse { JSONObject() }
+                if (!response.isSuccessful) throw ApiException(response.code, data.optString("error", "Video upload failed."))
+                data.getString("id")
+            }
+        } finally { temp.delete() }
+    }
+    internal fun mediaClient(): OkHttpClient = client
     suspend fun session() = request("/auth/session")
     suspend fun clearSession() = withContext(Dispatchers.IO) { cookies.clear(); vault.clear(); csrf = "" }
 }

@@ -118,12 +118,15 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     var feedMode by remember { mutableStateOf("discover") }
     var nextCursor by remember { mutableStateOf<String?>(null) }
     var photo by remember { mutableStateOf<Uri?>(null) }
+    var video by remember { mutableStateOf<Uri?>(null) }
+    var playingPost by remember { mutableStateOf<String?>(null) }
     var editProfile by remember { mutableStateOf(false) }
     var profileName by remember { mutableStateOf("") }
     var profileBio by remember { mutableStateOf("") }
     var privateProfile by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { photo = it }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) { photo = it; video = null } }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) { video = it; photo = null } }
     val listState = rememberLazyListState()
     LaunchedEffect(thread?.optString("id"), rows.size) { if (thread != null && rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex) }
     fun run(block: suspend () -> Unit) {
@@ -151,7 +154,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             else -> emptyList()
         }
     }
-    BackHandler(enabled = thread != null && !busy) { thread = null; draft = ""; photo = null; editingPost = null; rows = emptyList(); run { load() } }
+    BackHandler(enabled = thread != null && !busy) { thread = null; draft = ""; photo = null; video = null; editingPost = null; rows = emptyList(); run { load() } }
     LaunchedEffect(Unit) { run { try { user = api.session().optJSONObject("user"); if (user != null) load() } finally { starting = false } } }
     DisposableEffect(user?.optString("id"), foreground) {
         val socket = if (user != null && foreground) api.realtime { events.tryEmit(it) } else null
@@ -206,6 +209,12 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             ownSeen = latest
             unreadChats = api.request("/push/unread").optInt("directChats")
         } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+    }
+    if (playingPost != null) {
+        val postId = playingPost!!
+        AlertDialog(onDismissRequest = { playingPost = null }, title = { Text("Video") }, text = {
+            NativeVideo(api, postId, foreground)
+        }, confirmButton = { TextButton(onClick = { playingPost = null }) { Text("Close") } })
     }
     if (commentPost != null) AlertDialog(onDismissRequest = { if (!busy) commentPost = null }, title = { Text("Comments") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -288,7 +297,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (thread != null) {
-                        IconButton(enabled = !busy, onClick = { thread = null; rows = emptyList(); draft = ""; photo = null; editingPost = null; run { load() } }) { Icon(Icons.Default.ArrowBack, "Back to chats") }
+                        IconButton(enabled = !busy, onClick = { thread = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; run { load() } }) { Icon(Icons.Default.ArrowBack, "Back to chats") }
                         LoopAvatar(thread?.optJSONObject("other")?.optString("displayName").orEmpty(), 40)
                         Spacer(Modifier.width(10.dp))
                     }
@@ -327,10 +336,10 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("System", "Light", "Dark").forEach { choice -> FilterChip(selected = appearance == choice, onClick = { onAppearance(choice) }, label = { Text(choice) }) }
                     }
-                    Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); user = null; rows = emptyList(); draft = ""; photo = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
+                    Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); user = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
                 } else {
                     if (tab == "Feed" && thread == null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("discover" to "For you", "following" to "Following", "saved" to "Saved").forEach { (value, label) -> FilterChip(selected = feedMode == value, enabled = !busy, onClick = { feedMode = value; run { load() } }, label = { Text(label) }) }
+                        listOf("discover" to "For you", "following" to "Following", "saved" to "Saved", "reels" to "Reels").forEach { (value, label) -> FilterChip(selected = feedMode == value, enabled = !busy, onClick = { feedMode = value; run { load() } }, label = { Text(label) }) }
                     }
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                         if (rows.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text(if (busy) "Loading…" else "Nothing to show yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
@@ -355,14 +364,18 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                             if (media != null) for (index in 0 until media.length()) {
                                                 RemoteImage(api, "/posts/" + item.getString("id") + "/media/" + media.getString(index))
                                             }
-                                            if (item.optBoolean("hasVideo")) Text("Video playback pending")
+                                            if (item.optBoolean("hasVideo")) {
+                                                val postId = item.getString("id")
+                                                RemoteImage(api, "/posts/$postId/video/poster")
+                                                TextButton(onClick = { playingPost = postId }) { Text("Play video") }
+                                            }
                                             TextButton(enabled = !busy, onClick = { run { api.request("/posts/" + item.getString("id") + "/likes", if (item.optBoolean("liked")) "DELETE" else "PUT"); load() } }) { Text((if (item.optBoolean("liked")) "Unlike" else "Like") + " · " + item.optInt("likes")) }
                                             Row {
                                                 TextButton(enabled = !busy, onClick = { run { comments = api.request("/posts/" + item.getString("id") + "/comments").items(); commentText = ""; commentPost = item } }) { Text("Comments · " + item.optInt("comments")) }
                                                 TextButton(enabled = !busy, onClick = { run { api.request("/posts/" + item.getString("id") + "/bookmarks", if (item.optBoolean("saved")) "DELETE" else "PUT"); load() } }) { Text(if (item.optBoolean("saved")) "Unsave" else "Save") }
                                             }
                                             if (item.optJSONObject("author")?.optString("id") == user?.optString("id")) Row {
-                                                TextButton(enabled = !busy, onClick = { editingPost = item; draft = item.optString("text"); visibility = item.optString("visibility", "public"); photo = null }) { Text("Edit") }
+                                                TextButton(enabled = !busy, onClick = { editingPost = item; draft = item.optString("text"); visibility = item.optString("visibility", "public"); photo = null; video = null }) { Text("Edit") }
                                                 TextButton(enabled = !busy, onClick = { deletePost = item }) { Text("Delete") }
                                             }
                                         }
@@ -400,9 +413,11 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                         if (editingPost == null || thread != null) Row {
                             TextButton(enabled = !busy, onClick = { picker.launch("image/*") }) { Text(if (photo == null) "Attach image" else "Change image") }
                             if (photo != null) TextButton(enabled = !busy, onClick = { photo = null }) { Text("Remove image") }
+                            if (thread == null) TextButton(enabled = !busy, onClick = { videoPicker.launch("video/*") }) { Text(if (video == null) "Attach video" else "Change video") }
+                            if (video != null) TextButton(enabled = !busy, onClick = { video = null }) { Text("Remove video") }
                         }
                         OutlinedTextField(draft, { draft = it }, label = { Text(if (thread != null) "Message" else "Write a post") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), maxLines = 4)
-                        Button(enabled = !busy && (draft.isNotBlank() || photo != null) && draft.length <= 2000, onClick = {
+                        Button(enabled = !busy && (draft.isNotBlank() || photo != null || (thread == null && video != null)) && draft.length <= 2000, onClick = {
                             run {
                                 val id = thread?.optString("id")
                                 val imageId = photo?.let { api.uploadImage(context, it) }
@@ -414,9 +429,9 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                     val payload = json("text" to draft.trim(), "visibility" to visibility)
                                     val edit = editingPost
                                     if (edit != null) api.request("/posts/" + edit.getString("id"), "PATCH", payload)
-                                    else { imageId?.let { payload.put("mediaIds", org.json.JSONArray().put(it)) }; api.request("/posts", "POST", payload) }
+                                    else { imageId?.let { payload.put("mediaIds", org.json.JSONArray().put(it)) }; video?.let { payload.put("videoId", api.uploadVideo(context, it)) }; api.request("/posts", "POST", payload) }
                                 }
-                                draft = ""; photo = null; editingPost = null; load()
+                                draft = ""; photo = null; video = null; editingPost = null; load()
                             }
                         }) { Text(if (thread != null) "Send" else if (editingPost != null) "Save changes" else "Publish post") }
                     }
@@ -428,7 +443,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     val destinations = listOf("Feed" to Icons.Default.Home, "Chats" to Icons.Default.Email, "People" to Icons.Default.Search, "Activity" to Icons.Default.Notifications, "Profile" to Icons.Default.Person)
                     destinations.forEach { (target, image) ->
                         NavigationBarItem(selected = tab == target, enabled = !busy, onClick = {
-                            if (tab != target) { tab = target; rows = emptyList(); draft = ""; photo = null; editingPost = null; run { load() } }
+                            if (tab != target) { tab = target; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; run { load() } }
                         }, icon = { BadgedBox(badge = { if (target == "Chats" && unreadChats > 0) Badge { Text(unreadChats.toString()) } }) { Icon(image, contentDescription = target) } }, label = { Text(target) })
                     }
                 }

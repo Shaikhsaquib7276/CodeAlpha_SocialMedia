@@ -16,3 +16,6 @@ Added image picker/upload/display, comments, saved/following feed, bookmarks, fo
 
 ## Phase 5/6 — realtime and in-app activity
 Socket.IO authenticated with existing cookie jar and CSRF, lifecycle-gated connection, refresh fallback, opt-in typing heartbeat, private seen marker when bottom visible, explicit shared read receipt, server unread count and in-app notification list/read actions. Native FCM delivery, calls, group messaging and offline persistence not implemented. No server deployment modified. Build and device validation required.
+
+## Phase 4 video completion pass
+Added MP4/WebM selection, bounded temporary-file upload, authenticated Media3 playback in a dialog, poster and reels feed filter. Actual playback/transcoding and lifecycle testing pending. Reels are a feed filter, not an immersive vertical player. No backend deployment changes.
