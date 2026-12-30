@@ -302,8 +302,7 @@ phase4.get("/groups/eligible",auth,wrap(async(req,res)=>{
   const incoming=await Follow.find({followingId:viewer,status:"accepted",followerId:{$in:g.following}}).select("followerId").lean();
   const blocked=new Set(g.blocked.map(String));
   const eligible=incoming.map(f=>f.followerId).filter(id=>String(id)!==String(viewer)&&!blocked.has(String(id)));
-  const escaped=q.replace(/[.*+?^${}()|[\]\\]/g,"\\phase4.post(
-  "/groups",");
+  const escaped=q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
   const people=await User.find({status:"active",_id:{$in:eligible},...(q?{$or:[{username:{$regex:escaped,$options:"i"}},{displayName:{$regex:escaped,$options:"i"}}]}:{})}).sort({username:1}).limit(50).lean();
   res.json({items:people.map(safeUser)});
 }));
