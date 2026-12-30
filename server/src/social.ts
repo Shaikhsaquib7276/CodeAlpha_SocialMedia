@@ -516,10 +516,12 @@ social.get(
   "/users",
   wrap(async (req, res) => {
     const q = z.string().trim().max(60).default("").parse(req.query.q);
+    const after=z.string().max(32).optional().parse(req.query.after);
     const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const g = await graph(me(req));
     const users = await User.find({
       status: "active",
+      ...(after?{username:{$gt:after}}:{}),
       _id: { $nin: [me(req), ...g.blocked] },
       ...(q
         ? {
@@ -531,14 +533,15 @@ social.get(
         : {}),
     })
       .sort({ username: 1 })
-      .limit(20)
+      .limit(21)
       .lean();
     const follows = await Follow.find({
       followerId: me(req),
       followingId: { $in: users.map((u) => u._id) },
     }).lean();
     res.json({
-      items: users.map((u) => ({
+      nextCursor: users.length>20?users[19].username:null,
+      items: users.slice(0,20).map((u) => ({
         ...safeUser(u),
         followStatus:
           follows.find((f) => String(f.followingId) === String(u._id))
