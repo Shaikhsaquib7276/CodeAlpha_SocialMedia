@@ -150,6 +150,29 @@ assert.ok(feed.items.some((p) => p.id === pub.id));
 assert.ok(!feed.items.some((p) => p.id === hidden.id));
 await a.call("PUT", "/preferences/interests", { interests: [] });
 assert.deepEqual((await a.call("GET", "/feed?mode=interests")).items, []);
+// Provision an administrator only inside this explicitly disposable database.
+const staffAccount=await account("staff"), target=await account("target");
+const {default:mongoose}=await import("mongoose");
+await mongoose.connect(process.env.MONGODB_URI);
+try{
+  await mongoose.connection.collection("users").updateOne({_id:new mongoose.Types.ObjectId(staffAccount.user.id)},{$set:{role:"admin"}});
+}finally{await mongoose.disconnect();}
+await target.call("GET","/admin/users",undefined,403);
+const overview=await staffAccount.call("GET","/admin/overview");
+assert.ok(overview.users>=5);
+const listed=await staffAccount.call("GET","/admin/users?q="+encodeURIComponent(target.user.username));
+assert.equal(listed.items[0].id,target.user.id);
+assert.ok(!("passwordHash" in listed.items[0])&&!("email" in listed.items[0]));
+const accountPath="/admin/users/"+target.user.id;
+assert.deepEqual((await staffAccount.call("GET",accountPath)).activity,{posts:0,comments:0,reactions:0});
+await staffAccount.call("PATCH",accountPath,{action:"suspend",note:"Disposable test suspension"});
+await target.call("GET","/admin/overview",undefined,401);
+assert.equal((await staffAccount.call("GET",accountPath)).status,"suspended");
+await staffAccount.call("PATCH",accountPath,{action:"reactivate",note:"Disposable test reactivation"});
+assert.equal((await staffAccount.call("GET",accountPath)).status,"active");
+assert.equal((await staffAccount.call("GET",accountPath)).actions.length,2);
+await staffAccount.call("PATCH","/admin/users/"+staffAccount.user.id,{action:"suspend",note:"Protected staff"},403);
+console.log("Admin authorization, account suspension/reactivation and audit records passed.");
 console.log(
   "API smoke passed: registration, follow, group management, interest feed privacy.",
 );
