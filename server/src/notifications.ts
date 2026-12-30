@@ -19,7 +19,7 @@ export async function notify(data: {
       { $setOnInsert: data },
       { upsert: true },
     );
-    if (result.upsertedCount) {void signal(String(data.recipientId));void pushToUser(String(data.recipientId),"activity",data.postId?"/posts/"+data.postId:"/notifications",String(data.actorId));}
+    if (result.upsertedCount) {void signal(String(data.recipientId));void pushToUser(String(data.recipientId),"activity",data.postId?"/posts/"+data.postId:"/notifications",String(data.actorId),{activity:data.kind,eventId:data.key});}
   } catch {
     console.error("Notification creation failed");
   }
