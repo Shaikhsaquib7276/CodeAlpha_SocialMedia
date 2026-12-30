@@ -52,13 +52,13 @@ async function accessToken(){
  try{return await pending;}finally{pending=undefined;}
 }
 type Kind="message"|"group"|"audio"|"video"|"activity"|"test";
-const content:Record<Kind,string>={message:"You have a new message.",group:"You have a new group message.",audio:"Incoming audio call. Open ConnectLoop to answer.",video:"Incoming video call. Open ConnectLoop to answer.",activity:"You have new activity.",test:"Background notifications are working."};
+const content:Record<Kind,string>={message:"You have a new message.",group:"You have a new group message.",audio:"Incoming audio call. Open ConnectLoop to answer.",video:"Incoming video call. Open ConnectLoop to answer.",activity:"You have new activity.",test:"This is your ConnectLoop test notification."};
 function target(path:string){return /^\/(?:calls|groups|notifications|settings|messages\/[a-f0-9]{24}|posts\/[a-f0-9]{24})$/.test(path)?path:"/notifications";}
 async function deliver(token:string,kind:Kind,path:string){
  const bearer=await accessToken();
  const response=await fetch("https://fcm.googleapis.com/v1/projects/"+settingsValue!.web.projectId+"/messages:send",{
   method:"POST",headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json"},
-  body:JSON.stringify({message:{token,webpush:{headers:{TTL:kind==="audio"||kind==="video"?"30":"300",Urgency:kind==="audio"||kind==="video"||kind==="message"?"high":"normal"},notification:{title:"ConnectLoop",body:content[kind],icon:config.APP_ORIGIN+"/favicon.svg",tag:"cl-"+kind, data:{path:target(path)}},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
+  body:JSON.stringify({message:{token,data:{kind,path:target(path)},webpush:{headers:{TTL:kind==="audio"||kind==="video"?"30":"300",Urgency:kind==="audio"||kind==="video"||kind==="message"?"high":"normal"},notification:{title:"ConnectLoop",body:content[kind],icon:config.APP_ORIGIN+"/favicon.svg",tag:"cl-"+kind, data:{path:target(path)}},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
  if(response.ok)return "sent";
  if(response.status===401)cached=undefined;
  const data=await response.json().catch(()=>null);
@@ -102,6 +102,7 @@ pushRouter.delete("/push/device",wrap(async(req,res)=>{
  await Device.deleteOne({userId:me(req),sessionHash:hash(req.sessionID),tokenHash:hash(token)});
  res.status(204).end();
 }));
+pushRouter.delete("/push/session",wrap(async(req,res)=>{await unlinkPushSession(req.sessionID);res.status(204).end();}));
 pushRouter.post("/push/test",limit,wrap(async(req,res)=>{
  if(!enabled)throw new HttpError(503,"Push notifications are not configured.");
  const {token}=z.object({token:tokenSchema}).strict().parse(req.body);
