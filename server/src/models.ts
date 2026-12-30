@@ -5,6 +5,7 @@ const userSchema = new Schema(
     username: { type: String, required: true, unique: true },
     email: { type: String, required: true, unique: true, select: false },
     passwordHash: { type: String, required: true, select: false },
+    googleSub: { type: String, select: false, unique: true, sparse: true },
     displayName: { type: String, required: true },
     bio: { type: String, default: "" },
     interests: { type: [String], default: [], select: false },
@@ -150,7 +151,7 @@ export const Media = mongoose.model("Media", mediaSchema),
   Notification = mongoose.model("Notification", notificationSchema);
 
 const directReceiptSchema = new Schema(
-  { conversationId: ref, userId: ref, lastReadId: ref },
+  { conversationId: ref, userId: ref, lastReadId: Schema.Types.ObjectId, lastSeenId: Schema.Types.ObjectId },
   { timestamps: true },
 );
 directReceiptSchema.index({ conversationId: 1, userId: 1 }, { unique: true });
