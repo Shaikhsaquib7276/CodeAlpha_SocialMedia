@@ -49,7 +49,7 @@ googleRouter.get("/google/callback",limit,wrap(async(req,res)=>{
  await save(req);
  const destination=flow?.linkUser?"/settings":"/";
  const fail=(reason:string)=>res.redirect(303,config.APP_ORIGIN+destination+"#google="+reason);
- if(!enabled||!flow||flow.expires<Date.now()||typeof req.query.state!=="string"||req.query.state.length!==flow.state.length||!timingSafeEqual(Buffer.from(req.query.state),Buffer.from(flow.state)))return fail("invalid");
+ if(!enabled||!flow||flow.expires<Date.now()||typeof req.query.state!=="string"||! /^[A-Za-z0-9_-]{43}$/.test(req.query.state)||req.query.state.length!==flow.state.length||!timingSafeEqual(Buffer.from(req.query.state),Buffer.from(flow.state)))return fail("invalid");
  if(typeof req.query.code!=="string"||!req.query.code||req.query.code.length>4096)return fail("canceled");
  try{
   // Exchange the one-time code directly with Google's fixed TLS endpoint,
