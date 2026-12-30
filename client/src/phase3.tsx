@@ -1,3 +1,4 @@
+import {ChatPushMute} from "./push";
 import { useEffect, useState } from "react";
 import { DirectThread } from "./direct-thread";
 import { ArrowLeft, Phone, Video, Bell, Heart, MessageCircle, UserPlus, AtSign, Check, CheckCheck, ChevronRight } from "lucide-react";
@@ -289,7 +290,7 @@ export function Messages({
               <Link className="cl-chat-back" to="/messages" aria-label="Back to conversations"><ArrowLeft size={22}/></Link>
               <span className="cl-chat-avatar">{peer?.displayName.charAt(0).toUpperCase()??"?"}</span>
               <div className="cl-chat-peer"><strong>{peer?.displayName??"Conversation"}</strong><span className="small">{connected?"Live updates":"Connecting…"}</span></div>
-              <Link className="cl-chat-call" aria-label="Start audio call" to={"/calls?conversation="+encodeURIComponent(id)+"&kind=audio"}><Phone size={22}/></Link>
+              <ChatPushMute key={id} userId={user.id} kind="message" id={id}/><Link className="cl-chat-call" aria-label="Start audio call" to={"/calls?conversation="+encodeURIComponent(id)+"&kind=audio"}><Phone size={22}/></Link>
               <Link className="cl-chat-call" aria-label="Start video call" to={"/calls?conversation="+encodeURIComponent(id)+"&kind=video"}><Video size={22}/></Link>
             </div>
             <DirectThread key={id} id={id} user={user} connected={connected} />
