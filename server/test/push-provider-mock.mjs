@@ -6,6 +6,19 @@ if(process.env.RUN_DISPOSABLE_API_SMOKE!=="1"||process.env.MONGODB_URI!=="mongod
 const original=globalThis.fetch;
 globalThis.fetch=async (input,init)=>{
  const url=String(input);
+ if(url==="https://oauth2.googleapis.com/token"&&init.body.get("grant_type")==="authorization_code"){
+  assert.equal(init.body.get("client_id"),"ci-google-client");
+  assert.equal(init.body.get("client_secret"),"ci-google-secret");
+  assert.equal(init.body.get("redirect_uri"),"https://connectloop-ci.onrender.com/api/v1/auth/google/callback");
+  assert.match(init.body.get("code_verifier"),/^[A-Za-z0-9_-]{64}$/);
+  const code=init.body.get("code");
+  assert.match(code,/^ci-google-(new|existing|unverified)$/);
+  return Response.json({access_token:code});
+ }
+ if(url==="https://openidconnect.googleapis.com/v1/userinfo"){
+  const code=init.headers.Authorization.slice(7);
+  return Response.json({sub:code,email:code==="ci-google-existing"?process.env.CI_GOOGLE_EXISTING_EMAIL:"ci-google-new@gmail.com",email_verified:code!=="ci-google-unverified",name:"Google CI User"});
+ }
  if(url==="https://oauth2.googleapis.com/token"){
   const assertion=init.body.get("assertion"),[header,payload,signature]=assertion.split(".");
   const account=JSON.parse(process.env.FCM_SERVICE_ACCOUNT_JSON);
