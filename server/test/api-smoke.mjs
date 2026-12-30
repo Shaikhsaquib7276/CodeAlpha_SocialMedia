@@ -414,6 +414,53 @@ try {
   assert.ok(!JSON.stringify(observed).includes(secretText));
   assert.equal(observed.find(e=>e.kind==="audio").ttl,"30");
   await otherJson("PUT","/calls/"+incomingCall.id+"/end",{clientId:callDevice},204);
+  const prefs=await prodJson("GET","/push/preferences");
+  assert.equal(prefs.values.showName,false);assert.equal(prefs.values.showPreview,false);assert.equal(prefs.values.message,true);
+  assert.ok(observed.every(e=>e.title==="ConnectLoop"),"Default titles must not reveal sender names");
+  assert.equal(observed.find(e=>e.kind==="group").link,"https://connectloop-ci.onrender.com/groups?chat="+pushGroup.id);
+  await prodJson("PATCH","/push/preferences",{showName:true,showPreview:true,sound:false});
+  assert.equal((await otherJson("GET","/push/preferences")).values.showName,false,"Preferences must be account-scoped");
+  await prodJson("PATCH","/push/preferences",{bogus:true},400);
+  const directRoute="/conversations/"+pushConversation.id+"/messages";
+  async function readPushEvents(){return (await readFile(pushLog,"utf8")).trim().split("\n").map(JSON.parse);}
+  async function waitPush(predicate){for(let i=0;i<60;i++){const events=await readPushEvents();if(events.some(predicate))return events.find(predicate);await new Promise(r=>setTimeout(r,100));}assert.fail("Expected synthetic FCM event missing");}
+  const richText="CI explicitly enabled preview";
+  await otherJson("POST",directRoute,{clientId:randomUUID(),text:richText},201);
+  const rich=await waitPush(e=>e.body===richText);
+  assert.equal(rich.title,"CI Push");assert.equal(rich.silent,true);
+  assert.equal(rich.tag,observed.find(e=>e.kind==="message").tag,"Conversation alerts replace their own tag");
+  await prodJson("PUT","/push/mute",{kind:"message",id:pushConversation.id,muted:true});
+  await prodJson("PUT","/push/mute",{kind:"group",id:"000000000000000000000000",muted:true},404);
+  await otherJson("POST",directRoute,{clientId:randomUUID(),text:"CI muted direct"},201);
+  await otherJson("POST","/groups/"+pushGroup.id+"/messages",{clientId:randomUUID(),text:"CI group sentinel"},201);
+  const groupRich=await waitPush(e=>e.body==="CI Push: CI group sentinel");
+  assert.equal(groupRich.title,"CI Push group");
+  await prodJson("PUT","/push/mute",{kind:"message",id:pushConversation.id,muted:false});
+  await prodJson("PATCH","/push/preferences",{message:false});
+  await otherJson("POST",directRoute,{clientId:randomUUID(),text:"CI disabled category"},201);
+  // Let the best-effort event finish reading its preference before changing it.
+  await new Promise(r=>setTimeout(r,400));
+  await prodJson("PATCH","/push/preferences",{message:true,quiet:true});
+  await otherJson("POST",directRoute,{clientId:randomUUID(),text:"CI quiet mode"},201);
+  await new Promise(r=>setTimeout(r,500));
+  await prodJson("PATCH","/push/preferences",{quiet:false});
+  await otherJson("POST",directRoute,{clientId:randomUUID(),text:"CI resumed"},201);
+  await waitPush(e=>e.body==="CI resumed");
+  assert.ok(!(await readPushEvents()).some(e=>/CI muted direct|CI disabled category|CI quiet mode/.test(e.body)),"Muted, disabled and quiet alerts must be suppressed");
+  await prodJson("PATCH","/push/preferences",{showName:false,showPreview:false,sound:true});
+  // Force only the disposable synthetic call to expire; two concurrent history
+  // sweeps must produce exactly one missed-call event.
+  const missedCall=await otherJson("POST","/calls",{conversationId:pushConversation.id,kind:"video",clientId:randomUUID()},201);
+  await waitPush(e=>e.kind==="video");
+  const {default:missedMongoose}=await import("mongoose");
+  await missedMongoose.connect(process.env.MONGODB_URI);
+  try{await missedMongoose.connection.collection("calls").updateOne({_id:new missedMongoose.Types.ObjectId(missedCall.id)},{$set:{ringUntil:new Date(Date.now()-1000)}});}finally{await missedMongoose.disconnect();}
+  await Promise.all([prodJson("GET","/calls/history"),otherJson("GET","/calls/history")]);
+  const missed=await waitPush(e=>e.kind==="missed");
+  assert.equal(missed.title,"ConnectLoop");assert.equal(missed.body,"You have a missed call.");
+  assert.equal((await readPushEvents()).filter(e=>e.kind==="missed").length,1);
+  console.log("Notification preferences, privacy, per-chat mute, deep links, rich previews and missed-call deduplication passed (mock provider).");
+
   await prodJson("DELETE","/push/session",undefined,204);
   await prodJson("POST","/push/test",{token:pushToken},404);
   await prodJson("PUT","/push/device",{token:pushToken});
