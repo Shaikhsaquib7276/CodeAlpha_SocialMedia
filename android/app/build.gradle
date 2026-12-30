@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+def origin = providers.gradleProperty('connectloopOrigin').orElse(providers.environmentVariable('CONNECTLOOP_ANDROID_ORIGIN')).getOrElse('')
+// Never package a guessed production domain or plaintext HTTP origin.
+if (!(origin ==~ /https:\/\/[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,63}/)) {
+    throw new GradleException('Set CONNECTLOOP_ANDROID_ORIGIN to the exact HTTPS website origin, without trailing slash.')
+}
+def host = new URI(origin).host
+if (!host || host.contains('..')) throw new GradleException('Invalid HTTPS hostname.')
+android {
+    namespace 'com.connectloop.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.connectloop.app'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        manifestPlaceholders = [connectloopOrigin: origin, connectloopHost: host]
+        resValue 'string', 'asset_statements', '[{\\"relation\\":[\\"delegate_permission/common.handle_all_urls\\"],\\"target\\":{\\"namespace\\":\\"web\\",\\"site\\":\\"' + origin + '\\"}}]'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes { release { minifyEnabled false } }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4' }
