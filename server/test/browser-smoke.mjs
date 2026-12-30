@@ -191,7 +191,7 @@ try {
   const before=await chatBounds();
   for(let i=0;i<8;i++)await b.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:"Incoming layout test "+i+" ".repeat(1)+"Long text in a message. ".repeat(6)},201);
   await b.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:"Incoming layout photo",imageId:incomingImage.id},201);
-  await p.getByText("Incoming layout photo",{exact:true}).waitFor({timeout:30000});
+  await p.locator(".cl-thread").getByText("Incoming layout photo",{exact:true}).waitFor({timeout:30000});
   await p.locator(".cl-bubble").filter({hasText:"Incoming layout photo"}).locator("img").waitFor();
   await p.waitForFunction(()=>{const el=document.querySelector(".cl-thread");return el.scrollHeight-el.clientHeight-el.scrollTop<8;});
   const after=await chatBounds();
@@ -200,14 +200,37 @@ try {
   stableBounds(before,after);
   await p.locator(".cl-thread").evaluate(el=>{el.scrollTop=0;});
   await b.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:"While reading old messages"},201);
-  await p.getByText("While reading old messages",{exact:true}).waitFor({state:"attached",timeout:30000});
+  await p.locator(".cl-thread").getByText("While reading old messages",{exact:true}).waitFor({state:"attached",timeout:30000});
   assert.ok(await p.locator(".cl-thread").evaluate(el=>el.scrollTop<10),"Reading older messages must not jump to bottom");
   stableBounds(after,await chatBounds());
   console.log("Mobile incoming text/image layout, pinned composer and scroll retention passed.");
+  await p.getByRole("button",{name:"Jump to latest message"}).click();
+  await p.waitForFunction(()=>{const el=document.querySelector(".cl-thread");return el.scrollHeight-el.clientHeight-el.scrollTop<8;});
+  await p.getByRole("button",{name:"Share read receipt",exact:true}).click();
+  await p.getByRole("button",{name:"Read receipt",exact:true}).waitFor();
+  assert.equal(await p.getByRole("button",{name:"Read receipt",exact:true}).isDisabled(),true);
+  console.log("Jump to latest and explicit read receipt controls passed.");
+
   assert.equal(await p.getByRole("link",{name:shared,exact:true}).getAttribute("href"),"/posts/"+photoPost.id);
   await p.getByRole("link",{name:shared,exact:true}).click();
   await p.getByText("Share this post",{exact:true}).waitFor();
   console.log("Mobile chat preview and clickable shared post link passed.");
+  await p.goto(origin+"/messages");
+  const searchInbox=p.getByRole("textbox",{name:"Search conversations"});
+  await searchInbox.waitFor();
+  await searchInbox.fill("no-such-conversation");
+  await p.getByText("No matching loaded conversations.",{exact:true}).waitFor();
+  await searchInbox.fill("Browser b");
+  await p.locator(".cl-inbox-list .cl-conversation").filter({hasText:"Browser b"}).waitFor();
+  assert.equal(await p.locator(".cl-inbox-list .cl-conversation").count(),1);
+  await p.locator(".cl-inbox-list .cl-conversation").first().click();
+  await p.getByRole("textbox",{name:"Message",exact:true}).waitFor();
+  const composerHeight=await p.getByRole("textbox",{name:"Message",exact:true}).evaluate(e=>e.clientHeight);
+  await p.getByRole("textbox",{name:"Message",exact:true}).fill("One line\nSecond line\nThird line");
+  assert.ok(await p.getByRole("textbox",{name:"Message",exact:true}).evaluate(e=>e.clientHeight)>composerHeight,"Composer should grow with multiline text");
+  await p.getByRole("textbox",{name:"Message",exact:true}).fill("");
+  console.log("Mobile inbox search and auto-growing composer passed.");
+
   await p.goto(origin+"/notifications");
   await p.locator(".cl-activity-row.unread").first().waitFor();
   const unreadBefore=await p.locator(".cl-activity-row.unread").count();
