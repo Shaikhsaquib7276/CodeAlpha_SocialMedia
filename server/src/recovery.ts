@@ -21,6 +21,7 @@ const transport =
   config.SMTP_URL && config.MAIL_FROM
     ? nodemailer.createTransport(config.SMTP_URL)
     : null;
+recoveryRouter.get("/recovery/config",(_req,res)=>res.json({enabled:!!transport}));
 function requireMail() {
   if (!transport) throw new HttpError(503, "Email service is not configured.");
   return transport;
