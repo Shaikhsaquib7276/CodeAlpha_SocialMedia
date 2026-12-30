@@ -111,8 +111,9 @@ function clean(value:string,max:number){return value.replace(/[\u0000-\u001f\u00
 async function chatUnread(userId:string,kind:Kind,id?:string){
  if(!id||!["message","group"].includes(kind))return 0;
  if(kind==="message"){
-  const receipt=await DirectReceipt.findOne({conversationId:id,userId}).select("lastReadId").lean();
-  return Message.countDocuments({conversationId:id,senderId:{$ne:userId},deletedAt:{$exists:false},...(receipt?{_id:{$gt:receipt.lastReadId}}:{})});
+  const receipt=await DirectReceipt.findOne({conversationId:id,userId}).select("lastReadId lastSeenId").lean();
+  const seen=receipt?.lastSeenId??receipt?.lastReadId;
+  return Message.countDocuments({conversationId:id,senderId:{$ne:userId},deletedAt:{$exists:false},...(seen?{_id:{$gt:seen}}:{})});
  }
  const receipt=await mongoose.models.GroupReceipt.findOne({groupId:id,userId}).select("lastReadId").lean() as {lastReadId:mongoose.Types.ObjectId}|null;
  return mongoose.models.GroupMessage.countDocuments({groupId:id,senderId:{$ne:userId},...(receipt?{_id:{$gt:receipt.lastReadId}}:{})});
@@ -198,10 +199,10 @@ pushRouter.get("/push/unread",wrap(async(req,res)=>{
  const blocked=blocks.map(b=>String(b.blockerId)===String(viewer)?b.blockedId:b.blockerId);
  const [direct]=await Conversation.aggregate([
   {$match:{members:viewer}},
-  {$lookup:{from:User.collection.name,let:{members:"$members"},pipeline:[{$match:{status:"active",_id:{$nin:[viewer,...blocked]},$expr:{$in:["$_id","$members"]}}},{$project:{_id:1}}],as:"peers"}},
+  {$lookup:{from:User.collection.name,let:{members:"$members"},pipeline:[{$match:{status:"active",_id:{$nin:[viewer,...blocked]},$expr:{$in:["$_id","$$members"]}}},{$project:{_id:1}}],as:"peers"}},
   {$match:{"peers.0":{$exists:true}}},
-  {$lookup:{from:DirectReceipt.collection.name,let:{chat:"$_id"},pipeline:[{$match:{userId:viewer,$expr:{$eq:["$conversationId","$chat"]}}},{$project:{lastReadId:1}}],as:"receipt"}},
-  {$lookup:{from:Message.collection.name,let:{chat:"$_id",last:{$ifNull:[{$arrayElemAt:["$receipt.lastReadId",0]},new mongoose.Types.ObjectId("000000000000000000000000")]}},pipeline:[{$match:{senderId:{$ne:viewer},deletedAt:{$exists:false},$expr:{$and:[{$eq:["$conversationId","$chat"]},{$gt:["$_id","$last"]}]}}},{$limit:1},{$project:{_id:1}}],as:"unread"}},
+  {$lookup:{from:DirectReceipt.collection.name,let:{chat:"$_id"},pipeline:[{$match:{userId:viewer,$expr:{$eq:["$conversationId","$chat"]}}},{$project:{lastReadId:1,lastSeenId:1}}],as:"receipt"}},
+  {$lookup:{from:Message.collection.name,let:{chat:"$_id",last:{$ifNull:[{$arrayElemAt:["$receipt.lastSeenId",0]},{$arrayElemAt:["$receipt.lastReadId",0]},new mongoose.Types.ObjectId("000000000000000000000000")]}},pipeline:[{$match:{senderId:{$ne:viewer},deletedAt:{$exists:false},$expr:{$and:[{$eq:["$conversationId","$chat"]},{$gt:["$_id","$last"]}]}}},{$limit:1},{$project:{_id:1}}],as:"unread"}},
   {$match:{"unread.0":{$exists:true}}},{$count:"count"}
  ]);
  res.json({directChats:direct?.count??0});
