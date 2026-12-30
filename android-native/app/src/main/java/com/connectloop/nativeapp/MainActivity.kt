@@ -272,6 +272,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                 Text("ConnectLoop", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (user != null) key(user!!.optString("id")) { CallPanel(api, thread?.optString("id"), foreground, !cachedContent) }
             if (cachedContent && user != null) Text("Offline snapshot — refresh to reconnect. Changes are not queued.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             AnimatedVisibility(error.isNotEmpty()) { Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) { Text(error, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer) } }
             if (info.isNotEmpty()) Text(info)

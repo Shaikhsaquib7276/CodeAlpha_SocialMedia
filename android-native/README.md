@@ -28,3 +28,6 @@ Native group list, create using mutual contacts, text messaging and explicit rea
 
 ## v0.7.1 encrypted offline snapshots
 SQLite with Android Keystore AES-GCM encrypted JSON page payloads, per-account keys in lookup, max 30 pages / one-hour retention, cleared on logout and invalid session. Read-only fallback for feed, inbox and direct thread when network I/O fails during an authenticated app session. No offline sign-in, queued sends, media caching, or Room migration. Not end-to-end encryption. Firebase auto-init disabled until explicit token registration. Tests pending.
+
+## v0.8.0 native one-to-one call prototype
+Native WebRTC peer connection with microphone/camera runtime permission, outgoing and incoming call controls, REST signaling (state lease, SDP, ICE candidates), configured server STUN/TURN, remote video renderer, microphone mute, camera toggle and speaker routing. Calls are foreground-only and end locally on background; no Telecom/foreground service, local preview, Bluetooth routing, background incoming call UI, full ICE restart or group calls. Existing backend mutual-follow policy unchanged. Requires compile/lint and real two-device web/native interop tests. No backend changes or production deploy.
