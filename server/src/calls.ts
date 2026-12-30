@@ -47,6 +47,8 @@ const schema = new Schema(
     endedAt: Date,
     offer: String,
     answer: String,
+    callerCandidates: { type: [String], default: [] },
+    calleeCandidates: { type: [String], default: [] },
     purgeAt: { type: Date, required: true },
   },
   { timestamps: true },
@@ -113,6 +115,8 @@ const clear = {
   $unset: {
     offer: 1,
     answer: 1,
+    callerCandidates: 1,
+    calleeCandidates: 1,
     callerKey: 1,
     calleeKey: 1,
     callerUntil: 1,
@@ -287,7 +291,7 @@ callsRouter.post(
         purgeAt: new Date(now + HISTORY_MS),
       });
       res.status(201).json(view(c, viewer));
-      void signal(String(other));
+      void signal(String(other), String(c._id));
     } catch (e: any) {
       if (e.code === 11000)
         throw new HttpError(
@@ -378,6 +382,7 @@ callsRouter.put(
     );
     if (!updated) throw new HttpError(409, "Call already answered or expired.");
     res.json(view(updated, viewer));
+    void signal(String(c.callerId),String(c._id));
   }),
 );
 callsRouter.put(
@@ -401,6 +406,7 @@ callsRouter.put(
     if (!result.modifiedCount)
       throw new HttpError(409, "Call already answered or expired.");
     res.status(204).end();
+    void signal(String(c.callerId),String(c._id));
   }),
 );
 callsRouter.put(
@@ -425,6 +431,7 @@ callsRouter.put(
     );
     if (!result.modifiedCount) throw new HttpError(409, "Call state changed.");
     res.status(204).end();
+    void signal(String(String(c.callerId)===String(viewer)?c.calleeId:c.callerId),String(c._id));
   }),
 );
 callsRouter.put(
@@ -462,6 +469,7 @@ callsRouter.put(
       offer: current.offer ?? null,
       answer: current.answer ?? null,
       iceServers: iceServers(String(viewer)),
+      candidates: (who === "caller" ? current.calleeCandidates : current.callerCandidates).map(value => JSON.parse(value)),
     });
   }),
 );
@@ -516,5 +524,28 @@ callsRouter.put(
     if (!result.modifiedCount)
       throw new HttpError(409, "Call signal already changed or expired.");
     res.status(204).end();
+    void signal(String(who==="caller"?c.calleeId:c.callerId),String(c._id));
   }),
 );
+
+const candidateSchema = z.object({
+  candidate:z.string().min(1).max(1400).refine(v=>v.startsWith("candidate:")&&!/[\r\n\u0000]/.test(v)),
+  sdpMid:z.string().max(64).nullable().optional(),
+  sdpMLineIndex:z.number().int().min(0).max(64).nullable().optional(),
+  usernameFragment:z.string().max(256).nullable().optional()
+}).strict().refine(v=>v.sdpMid!=null||v.sdpMLineIndex!=null,"Candidate requires a media identifier");
+callsRouter.put("/calls/:id/candidates",wrap(async(req,res)=>{
+  const d=z.object({clientId:client,candidates:z.array(candidateSchema).min(1).max(12)}).strict().parse(req.body);
+  const viewer=me(req), c=await load(oid(req.params.id),viewer), who=side(c,String(viewer));
+  const key=device(req.sessionID,d.clientId);
+  if(!who||!ownsDevice(c,String(viewer),key))throw new HttpError(403,"Call is assigned to another device.");
+  if(c.status!=="accepted"||expired(c,Date.now()))throw new HttpError(409,"Call is not active.");
+  const field=who+"Candidates";
+  const values=[...new Set(d.candidates.map(v=>JSON.stringify(v)))];
+  const result=await Call.updateOne({_id:c._id,status:"accepted",[who+"Key"]:key,...liveFilter(new Date()),
+    $expr:{$lte:[{$size:{$setUnion:[{$ifNull:["$"+field,[]]},values]}},128]}},
+    {$addToSet:{[field]:{$each:values}}});
+  if(!result.matchedCount)throw new HttpError(409,"Call candidate limit reached or call ended.");
+  res.status(204).end();
+  void signal(String(who==="caller"?c.calleeId:c.callerId),String(c._id));
+}));
