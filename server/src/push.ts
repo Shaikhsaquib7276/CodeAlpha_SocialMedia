@@ -123,14 +123,14 @@ function alertFor(kind:Kind,path:string,p:Preferences,d:Detail={},actor?:{displa
  const tag=kind==="message"||kind==="group"?"cl-"+kind+"-"+hash(identity).slice(0,24):
   kind==="audio"||kind==="video"||kind==="missed"?"cl-call-"+hash(identity).slice(0,24):
   "cl-"+kind+"-"+hash(identity).slice(0,24);
- return {title,body,icon:name&&p.showAvatar&&actor?.avatarMediaId?config.APP_ORIGIN+"/api/v1/users/"+String(actor._id)+"/avatar":config.APP_ORIGIN+"/favicon.svg",tag,silent:!p.sound,vibrate:p.sound&&p.vibration};
+ return {title,body,icon:name&&p.showAvatar&&actor?.avatarMediaId?config.APP_ORIGIN+"/api/v1/users/"+String(actor._id)+"/profile-media/avatar":config.APP_ORIGIN+"/favicon.svg",tag,silent:!p.sound,vibrate:p.sound&&p.vibration};
 }
 async function deliver(token:string,kind:Kind,path:string,alert=alertFor(kind,path,defaults)){
  const bearer=await accessToken();
  const call=kind==="audio"||kind==="video";
  const response=await fetch("https://fcm.googleapis.com/v1/projects/"+settingsValue!.web.projectId+"/messages:send",{
   method:"POST",headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json"},
-  body:JSON.stringify({message:{token,data:{kind,path:target(path),sound:alert.silent?"0":"1",vibration:alert.vibrate?"1":"0"},webpush:{headers:{TTL:call?"30":"300",Urgency:call||kind==="message"?"high":"normal"},notification:{title:alert.title,body:alert.body,icon:alert.icon,tag:alert.tag,silent:alert.silent,...(alert.vibrate?{vibrate:[150,80,150]}:{}),...(call?{requireInteraction:true}:{} )},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
+  body:JSON.stringify({message:{token,data:{kind,path:target(path),sound:alert.silent?"0":"1",vibration:alert.vibrate?"1":"0"},webpush:{headers:{TTL:call?"30":"300",Urgency:call||kind==="message"?"high":"normal"},notification:{title:alert.title,body:alert.body,icon:alert.icon,tag:alert.tag,silent:alert.silent,...(alert.vibrate?{vibrate:[150,80,150]}:{}),...(call?{renotify:true}:{} )},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
  if(response.ok)return "sent";
  if(response.status===401)cached=undefined;
  const data=await response.json().catch(()=>null);
