@@ -64,7 +64,7 @@ const pushSchema=new Schema({
 },{timestamps:true});
 pushSchema.index({expiresAt:1},{expireAfterSeconds:0});
 const Device=mongoose.model("PushDevice",pushSchema);
-export const initPush=()=>Device.init();
+export const initPush=()=>Promise.all([Device.init(),PushPreference.init()]);
 export async function unlinkPushSession(sid:string){await Device.deleteMany({sessionHash:hash(sid)});}
 const tokenSchema=z.string().min(40).max(4096).regex(/^[A-Za-z0-9_:\-.]+$/);
 let cached:{value:string;until:number}|undefined, pending:Promise<string>|undefined;
@@ -84,14 +84,53 @@ async function accessToken(){
  })();
  try{return await pending;}finally{pending=undefined;}
 }
-type Kind="message"|"group"|"audio"|"video"|"activity"|"test";
-const content:Record<Kind,string>={message:"You have a new message.",group:"You have a new group message.",audio:"Incoming audio call. Open ConnectLoop to answer.",video:"Incoming video call. Open ConnectLoop to answer.",activity:"You have new activity.",test:"This is your ConnectLoop test notification."};
-function target(path:string){return /^\/(?:calls|groups|notifications|settings|messages\/[a-f0-9]{24}|posts\/[a-f0-9]{24})$/.test(path)?path:"/notifications";}
-async function deliver(token:string,kind:Kind,path:string){
+type Kind="message"|"group"|"audio"|"video"|"activity"|"missed"|"test";
+const preferenceSchema=z.object({
+ message:z.boolean().default(true),group:z.boolean().default(true),audio:z.boolean().default(true),video:z.boolean().default(true),
+ missed:z.boolean().default(true),like:z.boolean().default(true),comment:z.boolean().default(true),follow:z.boolean().default(true),mention:z.boolean().default(true),
+ showName:z.boolean().default(false),showPreview:z.boolean().default(false),showAvatar:z.boolean().default(false),
+ sound:z.boolean().default(true),vibration:z.boolean().default(true),quiet:z.boolean().default(false)
+}).strict();
+type Preferences=z.infer<typeof preferenceSchema>;
+const defaults=preferenceSchema.parse({});
+const prefSchema=new Schema({userId:{type:Schema.Types.ObjectId,required:true,unique:true},
+ values:{type:Schema.Types.Mixed,default:()=>({...defaults})},muted:{type:[String],default:[]}
+},{timestamps:true});
+const PushPreference=mongoose.model("PushPreference",prefSchema);
+async function preferences(userId:string){
+ const p=await PushPreference.findOne({userId}).lean();
+ return {values:preferenceSchema.parse(p?.values??{}),muted:p?.muted??[]};
+}
+type Detail={text?:string;image?:boolean;groupName?:string;chatId?:string;eventId?:string;activity?:"like"|"comment"|"follow"|"mention";callKind?:"audio"|"video"};
+const content:Record<Kind,string>={message:"You have a new message.",group:"You have a new group message.",audio:"Incoming audio call. Open ConnectLoop to answer.",video:"Incoming video call. Open ConnectLoop to answer.",activity:"You have new activity.",missed:"You have a missed call.",test:"This is your ConnectLoop test notification."};
+const activityText={like:"liked your post.",comment:"commented on your post.",follow:"followed you or requested to follow.",mention:"mentioned you."};
+function target(path:string){return /^\/(?:calls|groups(?:\?chat=[a-f0-9]{24})?|notifications|settings|messages\/[a-f0-9]{24}|posts\/[a-f0-9]{24})$/.test(path)?path:"/notifications";}
+function clean(value:string,max:number){return value.replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);}
+type Alert={title:string;body:string;icon:string;tag:string;silent:boolean;vibrate:boolean};
+function alertFor(kind:Kind,path:string,p:Preferences,d:Detail={},actor?:{displayName:string;avatarMediaId?:unknown;_id:unknown}):Alert{
+ const name=p.showName&&actor?clean(actor.displayName,60):"";
+ const group=p.showName&&d.groupName?clean(d.groupName,60):"";
+ const title=group||name||"ConnectLoop";
+ let body=content[kind];
+ if(kind==="activity"&&name&&d.activity)body=name+" "+activityText[d.activity];
+ if(kind==="missed"&&name)body="Missed "+(d.callKind??"")+" call from "+name+".";
+ if((kind==="message"||kind==="group")&&p.showPreview){
+  const preview=clean(d.text??"",160)|| (d.image?"Sent a photo.":body);
+  body=(group&&name?name+": ":"")+preview;
+ }
+ const identity=d.chatId??d.eventId??target(path);
+ // Per-conversation replacement prevents different chats from overwriting one another.
+ const tag=kind==="message"||kind==="group"?"cl-"+kind+"-"+hash(identity).slice(0,24):
+  kind==="audio"||kind==="video"||kind==="missed"?"cl-call-"+hash(identity).slice(0,24):
+  "cl-"+kind+"-"+hash(identity).slice(0,24);
+ return {title,body,icon:name&&p.showAvatar&&actor?.avatarMediaId?config.APP_ORIGIN+"/api/v1/users/"+String(actor._id)+"/avatar":config.APP_ORIGIN+"/favicon.svg",tag,silent:!p.sound,vibrate:p.sound&&p.vibration};
+}
+async function deliver(token:string,kind:Kind,path:string,alert=alertFor(kind,path,defaults)){
  const bearer=await accessToken();
+ const call=kind==="audio"||kind==="video";
  const response=await fetch("https://fcm.googleapis.com/v1/projects/"+settingsValue!.web.projectId+"/messages:send",{
   method:"POST",headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json"},
-  body:JSON.stringify({message:{token,data:{kind,path:target(path)},webpush:{headers:{TTL:kind==="audio"||kind==="video"?"30":"300",Urgency:kind==="audio"||kind==="video"||kind==="message"?"high":"normal"},notification:{title:"ConnectLoop",body:content[kind],icon:config.APP_ORIGIN+"/favicon.svg",tag:"cl-"+kind, data:{path:target(path)}},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
+  body:JSON.stringify({message:{token,data:{kind,path:target(path),sound:alert.silent?"0":"1",vibration:alert.vibrate?"1":"0"},webpush:{headers:{TTL:call?"30":"300",Urgency:call||kind==="message"?"high":"normal"},notification:{title:alert.title,body:alert.body,icon:alert.icon,tag:alert.tag,silent:alert.silent,...(alert.vibrate?{vibrate:[150,80,150]}:{}),...(call?{requireInteraction:true}:{} )},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
  if(response.ok)return "sent";
  if(response.status===401)cached=undefined;
  const data=await response.json().catch(()=>null);
@@ -100,16 +139,23 @@ async function deliver(token:string,kind:Kind,path:string){
  return "failed";
 }
 let activeJobs=0;
-export async function pushToUser(userId:string,kind:Kind,path:string,actorId?:string){
+export async function pushToUser(userId:string,kind:Kind,path:string,actorId?:string,detail:Detail={}){
  if(!enabled||activeJobs>=40||userId===actorId)return;
  activeJobs++;
  try{
   const user=await User.findOne({_id:userId,status:"active"}).select("sessionVersion").lean();
   if(!user)return;
   if(actorId&&await Block.exists({$or:[{blockerId:userId,blockedId:actorId},{blockerId:actorId,blockedId:userId}]}))return;
+  const {values:p,muted}=await preferences(userId);
+  const category=kind==="activity"?(detail.activity??"like"):kind;
+  if(p.quiet||(category!=="test"&&!p[category]))return;
+  if((kind==="message"||kind==="group")&&detail.chatId&&muted.includes(kind+":"+detail.chatId))return;
+  const actor=p.showName&&actorId?await User.findOne({_id:actorId,status:"active"}).select("displayName avatarMediaId").lean():undefined;
+  if(p.showName&&actorId&&!actor)return;
+  const alert=alertFor(kind,path,p,detail,actor??undefined);
   const devices=await Device.find({userId,sessionVersion:user.sessionVersion??0,expiresAt:{$gt:new Date()}}).select("+token").sort({updatedAt:-1}).limit(5);
   await Promise.allSettled(devices.map(async d=>{
-    const result=await deliver(d.token,kind,path);
+    const result=await deliver(d.token,kind,path,alert);
     if(result==="gone")await Device.deleteOne({_id:d._id,userId,sessionHash:d.sessionHash});
   }));
  }catch{console.warn("Push delivery unavailable.");}finally{activeJobs--;}
@@ -119,6 +165,25 @@ export const pushRouter=Router();
 pushRouter.get("/push/config.js",(_req,res)=>res.type("application/javascript").send("self.CL_FIREBASE_CONFIG="+JSON.stringify(settingsValue?.web??null)+";"));
 pushRouter.use("/push",auth);
 pushRouter.get("/push/config",(_req,res)=>res.json({enabled,...(settingsValue?{web:settingsValue.web,vapid:settingsValue.vapid}:{})}));
+pushRouter.get("/push/preferences",wrap(async(req,res)=>{res.json(await preferences(String(me(req))));}));
+pushRouter.patch("/push/preferences",wrap(async(req,res)=>{
+ const patch=preferenceSchema.partial().parse(req.body);
+ const updates=Object.fromEntries(Object.entries(patch).map(([key,value])=>["values."+key,value]));
+ if(Object.keys(updates).length)await PushPreference.updateOne({userId:me(req)},{$set:updates},{upsert:true,setDefaultsOnInsert:false});
+ res.json(await preferences(String(me(req))));
+}));
+pushRouter.put("/push/mute",wrap(async(req,res)=>{
+ const {kind,id,muted}=z.object({kind:z.enum(["message","group"]),id:z.string().regex(/^[a-f0-9]{24}$/),muted:z.boolean()}).strict().parse(req.body);
+ const userId=me(req),key=kind+":"+id;
+ if(muted){
+  const model=mongoose.models[kind==="message"?"Conversation":"Group"];
+  if(!model||!await model.exists({_id:id,members:userId}))throw new HttpError(404,"Chat unavailable.");
+  await PushPreference.updateOne({userId},{$setOnInsert:{values:defaults}},{upsert:true});
+  const result=await PushPreference.updateOne({userId,$or:[{muted:key},{$expr:{$lt:[{$size:{$ifNull:["$muted",[]]}},200]}}]},{$addToSet:{muted:key}});
+  if(!result.matchedCount)throw new HttpError(400,"Mute limit reached.");
+ }else await PushPreference.updateOne({userId},{$pull:{muted:key}});
+ res.json(await preferences(String(userId)));
+}));
 const limit=rateLimit({windowMs:60000,limit:10,keyGenerator:req=>String(req.session.userId),standardHeaders:true,legacyHeaders:false,message:{error:"Too many push requests."}});
 pushRouter.put("/push/device",limit,wrap(async(req,res)=>{
  if(!enabled)throw new HttpError(503,"Push notifications are not configured.");
