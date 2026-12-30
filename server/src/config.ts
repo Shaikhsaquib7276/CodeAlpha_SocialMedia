@@ -51,11 +51,11 @@ export const config = z
     FFPROBE_PATH: z.string().min(1).default("ffprobe"),
     CALL_STUN_URL: z
       .string()
-      .regex(/^stuns?:[^\s]+$/)
+      .refine(v => v.split(",").every(url => /^stuns?:[^\s,]+$/.test(url.trim())), "Use comma-separated STUN URLs")
       .optional(),
     CALL_TURN_URL: z
       .string()
-      .regex(/^turns?:[^\s]+$/)
+      .refine(v => v.split(",").every(url => /^turns?:[^\s,]+$/.test(url.trim())), "Use comma-separated TURN URLs")
       .optional(),
     CALL_TURN_SECRET: z.string().min(24).optional(),
     CALL_TURN_USERNAME: z.string().min(1).optional(),
