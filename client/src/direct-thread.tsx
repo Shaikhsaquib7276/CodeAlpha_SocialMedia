@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -7,7 +7,7 @@ import {
 import { api, uploadImage, type User, type Page } from "./api";
 import "./phase6.css";
 import { MediaGallery, LinkedText } from "./media-ui";
-import { Paperclip, Send } from "lucide-react";
+import { Paperclip, Send, Check, CheckCheck, Pencil, Trash2, ShieldCheck, ArrowDown, Image, X } from "lucide-react";
 const err = (e: unknown) =>
   e instanceof Error ? e.message : "Request failed.";
 type Message = {
@@ -105,14 +105,13 @@ function Bubble({ m, user, id }: { m: Message; user: User; id: string }) {
           )}
         </>
       )}
-      <small>
+      <div className="cl-msg-meta"><small>
         {new Date(m.createdAt).toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
         })}
         {m.edited ? " · Edited" : ""}
-        {mine && !m.deleted ? (m.read ? " · Read" : " · Sent") : ""}
-      </small>
+      </small>{mine&&!m.deleted&&<span className={"cl-msg-receipt"+(m.read?" read":"")} aria-label={m.read?"Read":"Sent"} title={m.read?"Read":"Sent"}>{m.read?<CheckCheck size={15}/>:<Check size={15}/>}</span>}</div>
       {mine && !m.deleted && !editing && (
         <div className="cl6-message-tools">
           <button
@@ -123,10 +122,10 @@ function Bubble({ m, user, id }: { m: Message; user: User; id: string }) {
               setEditing(true);
             }}
           >
-            Edit
+            <Pencil size={14}/> <span>Edit</span>
           </button>
           <button type="button" disabled={busy} onClick={() => void remove()}>
-            Remove
+            <Trash2 size={14}/> <span>Remove</span>
           </button>
         </div>
       )}
@@ -153,7 +152,10 @@ export function DirectThread({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [share, setShare] = useState(false),
-    [activityError, setActivityError] = useState("");
+    [activityError, setActivityError] = useState(""),
+    [atBottom,setAtBottom]=useState(true);
+  const composerRef=useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(()=>{const el=composerRef.current;if(el){el.style.height="0px";el.style.height=Math.min(112,Math.max(42,el.scrollHeight))+"px";}},[text]);
   const inputRef = useRef<HTMLInputElement>(null),
     lastTyped = useRef(0),
     threadRef = useRef<HTMLDivElement>(null),
@@ -251,7 +253,7 @@ export function DirectThread({
       await api("/conversations/" + id + "/read", "PUT", {
         messageId: latest.id,
       });
-      await qc.invalidateQueries({ queryKey: ["messages", id] });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["messages", id] }),qc.invalidateQueries({queryKey:["conversations"]})]);
     } catch (e) {
       setError(err(e));
     }
@@ -275,6 +277,7 @@ export function DirectThread({
       });
       pending.current = null;
       pinnedBottom.current=true;
+      setAtBottom(true);
       setText("");
       setFile(null);
       lastTyped.current = 0;
@@ -292,16 +295,16 @@ export function DirectThread({
   return (
     <div className="cl-messages">
       <div className="cl6-activity">
-        <span className="small" role="status">
+        <span className="cl-chat-activity-status" role="status"><i className={activity.data?.active?"live":""}/>
           {activity.isSuccess
             ? activity.data.typing
               ? "Typing…"
               : activity.data.active
                 ? "Active in this chat"
-                : "Activity not shared or inactive"
+                : "Activity private or inactive"
             : "Activity unavailable"}
         </span>
-        <label className="small">
+        <label className="cl-chat-activity-toggle" title="Opt in to sharing your activity and typing status">
           <input
             type="checkbox"
             checked={share}
@@ -312,28 +315,29 @@ export function DirectThread({
             }}
             disabled={q.isError}
           />{" "}
-          Share my activity in this chat
+          <span>Share activity</span>
         </label>
       </div>
-      <div ref={threadRef} className="cl-thread" aria-live="polite" onScroll={e=>{
+      <div className="cl-chat-scroll-wrap"><div ref={threadRef} className="cl-thread" aria-live="polite" onScroll={e=>{
         const el=e.currentTarget;
-        pinnedBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;
+        pinnedBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;setAtBottom(pinnedBottom.current);
       }}>
         <div ref={threadContent} className="cl-thread-content">
           {activityError&&<p className="error" role="alert">{activityError}</p>}
           {q.hasNextPage&&<button className="cl-older-messages" disabled={q.isFetchingNextPage} onClick={()=>void q.fetchNextPage()}>Older messages</button>}
           {q.isPending&&<p>Loading…</p>}
-          {q.isError?<p className="error" role="alert">{err(q.error)}</p>:ordered.map(m=><Bubble key={m.id} m={m} user={user} id={id}/>)}
+          {q.isSuccess&&!ordered.length&&<div className="cl-chat-start"><ShieldCheck size={28}/><strong>Start a conversation</strong><span>Activity and read receipts are shared only when you choose.</span></div>}
+          {q.isError?<p className="error" role="alert">{err(q.error)}</p>:ordered.map((m,i)=>{const date=new Date(m.createdAt);const day=date.toDateString();const previous=i?new Date(ordered[i-1].createdAt).toDateString():"";return <Fragment key={m.id}>{day!==previous&&<div className="cl-chat-day">{day===new Date().toDateString()?"Today":date.toLocaleDateString([],{day:"numeric",month:"short",year:"numeric"})}</div>}<Bubble m={m} user={user} id={id}/></Fragment>;})}
         </div>
-      </div>
+      </div>{!atBottom&&<button type="button" className="cl-chat-jump" title="Jump to latest message" aria-label="Jump to latest message" onClick={()=>{const el=threadRef.current;if(el){pinnedBottom.current=true;el.scrollTop=el.scrollHeight;setAtBottom(true);}}}><ArrowDown size={19}/></button>}</div>
       <div className="cl-chat-bottom">
-      <button
+      <div className="cl-chat-receipt-row"><span><ShieldCheck size={13}/> Read receipts are opt-in</span><button
         className="follow cl6-read"
         disabled={!canRead || q.isError}
         onClick={() => void markRead()}
       >
-        Share read receipt through latest message
-      </button>
+        <CheckCheck size={15}/> {canRead?"Share read receipt":"Read receipt"}
+      </button></div>
       <form
         className="cl-chat-compose"
         onSubmit={(e) => {
@@ -343,11 +347,14 @@ export function DirectThread({
       >
         <textarea
           className="field"
+          ref={composerRef}
+          rows={1}
           aria-label="Message"
           placeholder="Write a message"
           maxLength={2000}
           value={text}
           disabled={busy}
+          onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&window.matchMedia("(pointer:fine)").matches){e.preventDefault();void send();}}}
           onChange={(e) => {
             setText(e.target.value);
             lastTyped.current = e.target.value.trim() ? Date.now() : 0;
@@ -377,8 +384,8 @@ export function DirectThread({
           />
         </label>
         {file && (
-          <div className="actionrow">
-            <span className="small">{file.name}</span>
+          <div className="actionrow cl-chat-file">
+            <Image size={18}/><span className="small">{file.name}</span>
             <button
               type="button"
               className="link"
@@ -388,7 +395,7 @@ export function DirectThread({
                 if (inputRef.current) inputRef.current.value = "";
               }}
             >
-              Remove attachment
+              <X size={16}/><span className="cl-sr">Remove attachment</span>
             </button>
           </div>
         )}
