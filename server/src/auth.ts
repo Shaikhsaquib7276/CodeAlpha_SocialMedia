@@ -12,6 +12,7 @@ import {
   wrap,
 } from "./http.js";
 import { recoveryRouter } from "./recovery.js";
+import {unlinkPushSession} from "./push.js";
 import rateLimit from "express-rate-limit";
 export const authRouter = Router();
 authRouter.use(recoveryRouter);
@@ -139,6 +140,7 @@ authRouter.post(
 authRouter.post(
   "/logout",
   wrap(async (req, res) => {
+    await unlinkPushSession(req.sessionID);
     await new Promise<void>((resolve, reject) =>
       req.session.destroy((e) => (e ? reject(e) : resolve())),
     );
