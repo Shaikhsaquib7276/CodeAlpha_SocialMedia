@@ -13,3 +13,6 @@ Material 3 bottom navigation, persistent System/Light/Dark preference, branded c
 
 ## Phase 4 and partial phase 5
 Added image picker/upload/display, comments, saved/following feed, bookmarks, follow/unfollow, text post edit/delete, visibility, feed pagination, profile editing, image messages, and temporary chat polling every 5 seconds while composition is active. Pending: lifecycle-safe Socket.IO, privacy-aware read receipts, group chats, videos/reels, notifications, calls, offline, reliable retry and test coverage. No backend changed. Compilation and device validation pending.
+
+## Phase 5/6 — realtime and in-app activity
+Socket.IO authenticated with existing cookie jar and CSRF, lifecycle-gated connection, refresh fallback, opt-in typing heartbeat, private seen marker when bottom visible, explicit shared read receipt, server unread count and in-app notification list/read actions. Native FCM delivery, calls, group messaging and offline persistence not implemented. No server deployment modified. Build and device validation required.

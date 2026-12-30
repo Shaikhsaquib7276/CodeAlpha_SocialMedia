@@ -16,6 +16,13 @@ import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.socket.client.Socket
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collect
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,6 +93,22 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     var thread by remember { mutableStateOf<JSONObject?>(null) }
     var draft by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ -> foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var connected by remember { mutableStateOf(false) }
+    var refreshPending by remember { mutableStateOf(false) }
+    val events = remember { MutableSharedFlow<String>(extraBufferCapacity = 16) }
+    var activity by remember { mutableStateOf(JSONObject()) }
+    var shareActivity by remember { mutableStateOf(false) }
+    var markRead by remember { mutableStateOf(false) }
+    var ownSeen by remember { mutableStateOf("") }
+    val activityId = remember { UUID.randomUUID().toString() }
+    var unreadChats by remember { mutableStateOf(0) }
     var commentPost by remember { mutableStateOf<JSONObject?>(null) }
     var comments by remember { mutableStateOf(emptyList<JSONObject>()) }
     var commentText by remember { mutableStateOf("") }
@@ -120,23 +143,69 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     suspend fun load() {
         val id = thread?.optString("id")
         rows = when {
-            id != null -> api.request("/conversations/$id/messages").items().reversed()
+            id != null -> api.request("/conversations/$id/messages").let { page -> ownSeen = page.optString("ownLastSeenId").takeUnless { it == "null" }.orEmpty(); page.items().reversed() }
             tab == "Feed" -> api.request("/feed?mode=$feedMode").let { nextCursor = it.optString("nextCursor").takeIf { v -> v.isNotBlank() && v != "null" }; it.items() }
             tab == "Chats" -> api.request("/conversations").items()
+            tab == "Activity" -> api.request("/notifications").items()
             tab == "People" -> api.request("/users?q=" + java.net.URLEncoder.encode(query, "UTF-8")).items()
             else -> emptyList()
         }
     }
     BackHandler(enabled = thread != null && !busy) { thread = null; draft = ""; photo = null; editingPost = null; rows = emptyList(); run { load() } }
     LaunchedEffect(Unit) { run { try { user = api.session().optJSONObject("user"); if (user != null) load() } finally { starting = false } } }
-    // Foreground-only polling is a temporary fallback until Socket.IO is integrated.
-    LaunchedEffect(user?.optString("id"), tab, thread?.optString("id"), busy) {
-        if (user != null && !busy && tab == "Chats") {
-            while (true) {
-                delay(5000)
-                if (!busy) run { load() }
+    DisposableEffect(user?.optString("id"), foreground) {
+        val socket = if (user != null && foreground) api.realtime { events.tryEmit(it) } else null
+        socket?.connect()
+        onDispose { socket?.off(); socket?.disconnect(); connected = false }
+    }
+    LaunchedEffect(events) {
+        events.collect { event ->
+            when (event) {
+                "connected" -> { connected = true; refreshPending = true }
+                "disconnected" -> connected = false
+                "refresh" -> refreshPending = true
             }
         }
+    }
+    LaunchedEffect(refreshPending, busy, foreground, tab) {
+        if (refreshPending && !busy && foreground && user != null) {
+            refreshPending = false
+            run {
+                if (tab == "Chats" || tab == "Activity") load()
+                unreadChats = api.request("/push/unread").optInt("directChats")
+            }
+        }
+    }
+    LaunchedEffect(user?.optString("id"), foreground, connected) {
+        if (user != null && foreground) {
+            while (true) {
+                delay(if (connected) 30000 else 8000)
+                refreshPending = true
+            }
+        }
+    }
+    LaunchedEffect(thread?.optString("id"), foreground, shareActivity) {
+        val id = thread?.optString("id") ?: return@LaunchedEffect
+        activity = JSONObject()
+        if (!foreground) return@LaunchedEffect
+        while (true) {
+            try {
+                if (shareActivity) api.request("/conversations/$id/activity", "PUT", json("clientId" to activityId, "typing" to draft.isNotBlank()))
+                activity = api.request("/conversations/$id/activity")
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { activity = JSONObject() }
+            delay(4000)
+        }
+    }
+    LaunchedEffect(thread?.optString("id"), rows, foreground, listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index) {
+        val id = thread?.optString("id") ?: return@LaunchedEffect
+        if (!foreground || rows.isEmpty() || listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index != rows.lastIndex) return@LaunchedEffect
+        val latest = rows.lastOrNull { it.optString("senderId") != user?.optString("id") && !it.optBoolean("deleted") }?.optString("id") ?: return@LaunchedEffect
+        if (latest <= ownSeen) return@LaunchedEffect
+        try {
+            api.request("/conversations/$id/seen", "PUT", json("messageId" to latest))
+            ownSeen = latest
+            unreadChats = api.request("/push/unread").optInt("directChats")
+        } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
     if (commentPost != null) AlertDialog(onDismissRequest = { if (!busy) commentPost = null }, title = { Text("Comments") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,6 +295,20 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     Text(thread?.optJSONObject("other")?.optString("displayName") ?: tab, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     IconButton(enabled = !busy, onClick = { run { load() } }) { Icon(Icons.Default.Refresh, "Refresh") }
                 }
+                if (thread != null) {
+                    Text(if (activity.optBoolean("typing")) "Typing…" else if (activity.optBoolean("active")) "Active in chat" else if (connected) "Connected" else "Reconnecting…", style = MaterialTheme.typography.labelMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Share typing status", Modifier.weight(1f))
+                        Switch(shareActivity, { shareActivity = it })
+                    }
+                    TextButton(enabled = !busy, onClick = { run {
+                        val id = thread!!.getString("id")
+                        val latest = rows.lastOrNull { it.optString("senderId") != user?.optString("id") && !it.optBoolean("deleted") }
+                        if (latest != null) api.request("/conversations/$id/read", "PUT", json("messageId" to latest.getString("id")))
+                        load()
+                    } }) { Text("Send read receipt") }
+                }
+                if (tab == "Activity" && thread == null) TextButton(enabled = !busy, onClick = { run { api.request("/notifications/read-all", "PATCH"); load() } }) { Text("Mark all read") }
                 if (tab == "People" && thread == null) {
                     OutlinedTextField(query, { query = it }, label = { Text("Search people") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(enabled = !busy, onClick = { run { load() } }) { Text("Search") }
@@ -286,7 +369,11 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                         "Chats" -> {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { LoopAvatar(item.optJSONObject("other")?.optString("displayName").orEmpty(), 48); Text(item.optJSONObject("other")?.optString("displayName").orEmpty(), modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold); if (item.optInt("unread") > 0) Badge { Text(item.optInt("unread").toString()) } }
                                             Text(item.optJSONObject("latest")?.optString("text").orEmpty() + if (item.optInt("unread") > 0) " · " + item.optInt("unread") + " unread" else "")
-                                            TextButton(enabled = !busy, onClick = { thread = item; rows = emptyList(); run { load(); rows.lastOrNull { it.optString("senderId") != user?.optString("id") && !it.optBoolean("deleted") }?.let { api.request("/conversations/" + item.getString("id") + "/seen", "PUT", json("messageId" to it.getString("id"))) } } }) { Text("Open chat") }
+                                            TextButton(enabled = !busy, onClick = { thread = item; rows = emptyList(); run { load() } }) { Text("Open chat") }
+                                        }
+                                        "Activity" -> {
+                                            Text(item.optJSONObject("actor")?.optString("displayName").orEmpty() + " · " + item.optString("kind"), fontWeight = FontWeight.Bold)
+                                            if (!item.optBoolean("read")) TextButton(enabled = !busy, onClick = { run { api.request("/notifications/" + item.getString("id") + "/read", "PATCH"); load() } }) { Text("Mark read") }
                                         }
                                         "People" -> {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { LoopAvatar(item.optString("displayName"), 44); Text(item.optString("displayName"), fontWeight = FontWeight.Bold) }
@@ -338,11 +425,11 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             }
             if (user != null && thread == null) {
                 NavigationBar {
-                    val destinations = listOf("Feed" to Icons.Default.Home, "Chats" to Icons.Default.Email, "People" to Icons.Default.Search, "Profile" to Icons.Default.Person)
+                    val destinations = listOf("Feed" to Icons.Default.Home, "Chats" to Icons.Default.Email, "People" to Icons.Default.Search, "Activity" to Icons.Default.Notifications, "Profile" to Icons.Default.Person)
                     destinations.forEach { (target, image) ->
                         NavigationBarItem(selected = tab == target, enabled = !busy, onClick = {
                             if (tab != target) { tab = target; rows = emptyList(); draft = ""; photo = null; editingPost = null; run { load() } }
-                        }, icon = { Icon(image, contentDescription = target) }, label = { Text(target) })
+                        }, icon = { BadgedBox(badge = { if (target == "Chats" && unreadChats > 0) Badge { Text(unreadChats.toString()) } }) { Icon(image, contentDescription = target) } }, label = { Text(target) })
                     }
                 }
             }

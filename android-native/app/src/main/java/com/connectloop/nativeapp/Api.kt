@@ -9,6 +9,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.json.JSONArray
 import java.util.concurrent.TimeUnit
+import io.socket.client.IO
+import io.socket.client.Socket
 
 class Api(context: Context) {
     private val vault = SessionVault(context.applicationContext)
@@ -69,6 +71,19 @@ class Api(context: Context) {
             if (bytes.size > 8 * 1024 * 1024) return@use null
             android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
+    }
+    fun realtime(event: (String) -> Unit): Socket? {
+        if (csrf.isBlank()) return null
+        return runCatching {
+            val options = IO.Options.builder().setAuth(mapOf<String, String>("csrf" to csrf))
+                .setCallFactory(client).setWebSocketFactory(client).setForceNew(true).setReconnection(true).build()
+            IO.socket(java.net.URI.create("https://connectloop.onrender.com"), options).apply {
+                on(Socket.EVENT_CONNECT) { event("connected") }
+                on(Socket.EVENT_DISCONNECT) { event("disconnected") }
+                on(Socket.EVENT_CONNECT_ERROR) { event("disconnected") }
+                on("refresh") { event("refresh") }
+            }
+        }.getOrNull()
     }
     suspend fun session() = request("/auth/session")
     suspend fun clearSession() = withContext(Dispatchers.IO) { cookies.clear(); vault.clear(); csrf = "" }
