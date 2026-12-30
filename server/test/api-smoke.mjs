@@ -81,6 +81,10 @@ for (const x of [b, c]) {
   await a.call("PUT", "/users/" + x.user.id + "/follow", undefined, 204);
   await x.call("PUT", "/users/" + a.user.id + "/follow", undefined, 204);
 }
+const eligible=await a.call("GET","/groups/eligible");
+assert.ok(eligible.items.some(u=>u.id===b.user.id));
+assert.ok(eligible.items.some(u=>u.id===c.user.id));
+assert.ok(!eligible.items.some(u=>u.id===a.user.id));
 const group = await a.call(
   "POST",
   "/groups",
@@ -220,6 +224,9 @@ try {
   assert.match(image.headers.get("content-type")??"",/image\/webp/);
 
   await image.arrayBuffer();
+  const imageDownload=await fetch(productionBase+"/posts/"+picture.id+"/media/"+asset.id+"?download=1",{headers:signedHeaders});
+  assert.match(imageDownload.headers.get("content-disposition")??"",/^attachment;/i);
+  await imageDownload.arrayBuffer();
   const prodJson = async (method, route, body, status=200) => {
     const response = await fetch(productionBase+route,{method,headers:{...signedHeaders,...(body!==undefined?{"Content-Type":"application/json"}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const data = response.status===204?null:await response.json();
@@ -233,6 +240,12 @@ try {
     assert.ok((await response.arrayBuffer()).byteLength>0);
     const unauthorized = await fetch(productionBase+route,{headers:proxyHeaders});
     assert.equal(unauthorized.status,401,route+" requires login");
+    const download=await fetch(productionBase+route+"?download=1",{headers:signedHeaders});
+    assert.equal(download.status,200);
+    assert.match(download.headers.get("content-disposition")??"",/^attachment;/i);
+    assert.ok((await download.arrayBuffer()).byteLength>0);
+    const denied=await fetch(productionBase+route+"?download=1",{headers:proxyHeaders});
+    assert.equal(denied.status,401,"Download must retain authorization");
   };
   await prodJson("PUT","/profile-media",{slot:"avatar",mediaId:asset.id});
   await prodJson("PUT","/profile-media",{slot:"cover",mediaId:asset.id});
@@ -246,6 +259,7 @@ try {
   assert.equal(videoUpload.status,201,JSON.stringify(videoAsset));
   const reel = await prodJson("POST","/posts",{text:"CI reel",visibility:"only-me",videoId:videoAsset.id},201);
   await checkMedia("/posts/"+reel.id+"/video/poster","image/jpeg");
+  await checkMedia("/posts/"+reel.id+"/video","video/mp4");
   const range = await fetch(productionBase+"/posts/"+reel.id+"/video",{headers:{...signedHeaders,Range:"bytes=0-31"}});
   assert.equal(range.status,206);
   assert.equal((await range.arrayBuffer()).byteLength,32);
@@ -265,6 +279,14 @@ try {
     assert.equal(state.status,"accepted");
     assert.deepEqual(state.iceServers,[{urls:"stun:stun.example.invalid:3478"},{urls:["turn:turn.example.invalid:3478","turns:turn.example.invalid:443?transport=tcp"],username:"ci-user",credential:"ci-only-credential"}]);
     const offer="v=0\r\ns=CI offer\r\n",answer="v=0\r\ns=CI answer\r\n";
+    const candidate={candidate:"candidate:1 1 udp 2122260223 192.0.2.10 5000 typ host",sdpMid:"0",sdpMLineIndex:0};
+    const path="/calls/"+call.id+"/candidates";
+    await c.call("PUT",path,{clientId:randomUUID(),candidates:[candidate]},404);
+    await a.call("PUT",path,{clientId:randomUUID(),candidates:[candidate]},403);
+    await prodJson("PUT",path,{clientId:callerId,candidates:[candidate]},204);
+    await prodJson("PUT",path,{clientId:callerId,candidates:[candidate]},204);
+    assert.deepEqual((await a.call("PUT","/calls/"+call.id+"/state",{clientId:calleeId})).candidates,[candidate]);
+    assert.deepEqual((await prodJson("PUT","/calls/"+call.id+"/state",{clientId:callerId})).candidates,[]);
     await prodJson("PUT","/calls/"+call.id+"/signal",{clientId:callerId,type:"offer",sdp:offer},204);
     assert.equal((await a.call("PUT","/calls/"+call.id+"/state",{clientId:calleeId})).offer,offer);
     await a.call("PUT","/calls/"+call.id+"/signal",{clientId:calleeId,type:"answer",sdp:answer},204);
