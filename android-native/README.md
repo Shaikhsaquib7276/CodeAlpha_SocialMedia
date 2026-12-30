@@ -31,3 +31,6 @@ SQLite with Android Keystore AES-GCM encrypted JSON page payloads, per-account k
 
 ## v0.8.0 native one-to-one call prototype
 Native WebRTC peer connection with microphone/camera runtime permission, outgoing and incoming call controls, REST signaling (state lease, SDP, ICE candidates), configured server STUN/TURN, remote video renderer, microphone mute, camera toggle and speaker routing. Calls are foreground-only and end locally on background; no Telecom/foreground service, local preview, Bluetooth routing, background incoming call UI, full ICE restart or group calls. Existing backend mutual-follow policy unchanged. Requires compile/lint and real two-device web/native interop tests. No backend changes or production deploy.
+
+## v0.8.1 — reliability pass
+Direct text messages are saved in an encrypted SQLite outbox before network send; explicit retry reuses server idempotency UUID. Maximum 100 per account; clear on logout. No background auto-send or offline sign-in. Image send retries retain upload ID and UUID while the composer is unchanged. Bounded image reads and sampled decoding reduce memory risk. Group owner rename/remove/transfer and leave controls use existing management routes. Compilation and device validation pending. Google sign-in, voice/document attachment backend, automatic sync and background calling remain open.

@@ -68,9 +68,25 @@ class Api(context: Context) {
         require(path.startsWith("/posts/") || path.startsWith("/conversations/"))
         client.newCall(Request.Builder().url("https://connectloop.onrender.com/api/v1" + path).build()).execute().use { response ->
             if (!response.isSuccessful) return@use null
-            val bytes = response.body?.bytes() ?: return@use null
-            if (bytes.size > 8 * 1024 * 1024) return@use null
-            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val body = response.body ?: return@use null
+            val max = 8L * 1024 * 1024
+            if (body.contentLength() > max) return@use null
+            val source = body.source()
+            val buffer = okio.Buffer()
+            while (buffer.size <= max) {
+                val read = source.read(buffer, minOf(8192L, max + 1 - buffer.size))
+                if (read == -1L) break
+                if (buffer.size > max) return@use null
+            }
+            val bytes = buffer.readByteArray()
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > 20_000_000L) return@use null
+            val options = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = 1
+                while (maxOf(bounds.outWidth,bounds.outHeight) / inSampleSize > 1024) inSampleSize *= 2
+            }
+            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)
         }
     }
     fun realtime(event: (String) -> Unit): Socket? {
@@ -121,6 +137,17 @@ class Api(context: Context) {
             val cached = withContext(Dispatchers.IO) { pageCache.read(owner,path) } ?: throw e
             cached to true
         }
+    }
+    suspend fun enqueueText(owner: String, thread: String, text: String): JSONObject = withContext(Dispatchers.IO) {
+        val id = java.util.UUID.randomUUID().toString()
+        pageCache.enqueue(owner,thread,id,text)
+        json("clientId" to id,"text" to text)
+    }
+    suspend fun pendingText(owner: String, thread: String) = withContext(Dispatchers.IO) { pageCache.pending(owner,thread) }
+    suspend fun removePendingText(owner: String, id: String) = withContext(Dispatchers.IO) { pageCache.removePending(owner,id) }
+    suspend fun sendPendingText(owner: String, thread: String, item: JSONObject) {
+        request("/conversations/$thread/messages","POST",item)
+        removePendingText(owner,item.getString("clientId"))
     }
     suspend fun session() = request("/auth/session")
     suspend fun clearSession() = withContext(Dispatchers.IO) { cookies.clear(); vault.clear(); pageCache.wipe(); csrf = "" }

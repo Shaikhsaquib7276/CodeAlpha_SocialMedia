@@ -13,13 +13,46 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 
-internal class PageCache(context: Context) : SQLiteOpenHelper(context, "connectloop_pages.db", null, 1) {
+internal class PageCache(context: Context) : SQLiteOpenHelper(context, "connectloop_pages.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE pages (owner TEXT NOT NULL, path TEXT NOT NULL, updated INTEGER NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(owner,path))")
+        createOutbox(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS pages"); onCreate(db)
+        if (oldVersion < 2) createOutbox(db)
     }
+    private fun createOutbox(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS outbox (owner TEXT NOT NULL, thread TEXT NOT NULL, id TEXT NOT NULL, created INTEGER NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(owner,id))")
+    }
+    @Synchronized fun enqueue(owner: String, thread: String, id: String, text: String) {
+        require(owner.isNotBlank() && thread.matches(Regex("[a-fA-F0-9]{24}")) && text.isNotBlank() && text.length <= 2000)
+        val db = writableDatabase
+        val count = db.rawQuery("SELECT COUNT(*) FROM outbox WHERE owner=?", arrayOf(owner)).use { it.moveToFirst(); it.getInt(0) }
+        require(count < 100) { "Pending message limit reached. Retry or delete older messages." }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.updateAAD(aad(owner, "outbox:$thread:$id"))
+        val values = ContentValues().apply {
+            put("owner",owner); put("thread",thread); put("id",id); put("created",System.currentTimeMillis())
+            put("payload",cipher.iv + cipher.doFinal(text.toByteArray(Charsets.UTF_8)))
+        }
+        db.insertOrThrow("outbox",null,values)
+    }
+    @Synchronized fun pending(owner: String, thread: String): List<JSONObject> {
+        val list = mutableListOf<JSONObject>()
+        readableDatabase.query("outbox",arrayOf("id","payload"),"owner=? AND thread=?",arrayOf(owner,thread),null,null,"created ASC").use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                val bytes = c.getBlob(1)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))
+                cipher.updateAAD(aad(owner,"outbox:$thread:$id"))
+                list += json("clientId" to id, "text" to String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8))
+            }
+        }
+        return list
+    }
+    @Synchronized fun removePending(owner: String, id: String) { writableDatabase.delete("outbox","owner=? AND id=?",arrayOf(owner,id)) }
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val alias = "connectloop_cache_v1"
@@ -59,5 +92,5 @@ internal class PageCache(context: Context) : SQLiteOpenHelper(context, "connectl
             JSONObject(String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)), Charsets.UTF_8))
         }
     }.getOrNull()
-    @Synchronized fun wipe() { runCatching { writableDatabase.delete("pages", null, null) } }
+    @Synchronized fun wipe() { runCatching { writableDatabase.delete("pages", null, null); writableDatabase.delete("outbox", null, null) } }
 }

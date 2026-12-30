@@ -22,6 +22,10 @@ fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifi
     var messages by remember { mutableStateOf(emptyList<JSONObject>()) }
     var eligible by remember { mutableStateOf(emptyList<JSONObject>()) }
     var creating by remember { mutableStateOf(false) }
+    var management by remember { mutableStateOf<JSONObject?>(null) }
+    var rename by remember { mutableStateOf("") }
+    var confirmAction by remember { mutableStateOf<Pair<String,String>?>(null) }
+    var leaving by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var name by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
@@ -65,6 +69,10 @@ fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifi
             }
         } else {
             Text(group!!.optString("name"), style = MaterialTheme.typography.titleLarge)
+            Row {
+                if (group!!.optBoolean("isOwner")) TextButton(enabled = !busy, onClick = { action { management = api.request("/groups/" + group!!.getString("id") + "/management"); rename = management!!.optString("name") } }) { Text("Manage group") }
+                TextButton(enabled = !busy, onClick = { leaving = true }) { Text("Leave group") }
+            }
             TextButton(enabled = !busy, onClick = { group = null; messages = emptyList(); draft = "" }) { Text("All groups") }
             LazyColumn(Modifier.weight(1f)) { items(messages) { item ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) { Column(Modifier.padding(10.dp)) {
@@ -81,6 +89,32 @@ fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifi
             } }) { Text("Send") }
         }
     }
+    if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text("Leave group?") }, text = { Text("Owners must transfer ownership first if the server requires it.") }, confirmButton = { TextButton(enabled = !busy, onClick = { action {
+        api.request("/groups/" + group!!.getString("id") + "/membership","DELETE"); leaving = false; group = null; messages = emptyList(); refresh()
+    } }) { Text("Leave") } }, dismissButton = { TextButton(onClick = { leaving = false }) { Text("Cancel") } })
+    if (management != null) AlertDialog(onDismissRequest = { if (!busy) management = null }, title = { Text("Manage group") }, text = {
+        Column {
+            OutlinedTextField(rename,{ rename = it },label = { Text("Group name") })
+            val members = management!!.optJSONArray("members") ?: JSONArray()
+            LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                items((0 until members.length()).mapNotNull { members.optJSONObject(it) }) { member ->
+                    Text(member.optString("displayName"))
+                    if (member.optString("id") != userId) Row {
+                        TextButton(enabled = !busy,onClick = { confirmAction = "remove" to member.getString("id") }) { Text("Remove") }
+                        if (member.optBoolean("canTransfer")) TextButton(enabled = !busy,onClick = { confirmAction = "transfer" to member.getString("id") }) { Text("Transfer owner") }
+                    }
+                }
+            }
+        }
+    }, confirmButton = { TextButton(enabled = !busy && rename.isNotBlank() && rename.length <= 60,onClick = { action {
+        api.request("/groups/" + group!!.getString("id") + "/management","PATCH",json("action" to "rename","name" to rename.trim()))
+        group = JSONObject(group.toString()).put("name",rename.trim()); management = null; refresh()
+    } }) { Text("Rename") } }, dismissButton = { TextButton(onClick = { management = null }) { Text("Close") } })
+    if (confirmAction != null) AlertDialog(onDismissRequest = { confirmAction = null }, title = { Text(if (confirmAction!!.first == "transfer") "Transfer ownership?" else "Remove member?") }, text = { Text("This changes group membership or ownership on the server.") }, confirmButton = { TextButton(enabled = !busy,onClick = { action {
+        val (kind,target) = confirmAction!!
+        api.request("/groups/" + group!!.getString("id") + "/management","PATCH",json("action" to kind,"userId" to target))
+        confirmAction = null; management = null; group = null; messages = emptyList(); refresh()
+    } }) { Text("Confirm") } }, dismissButton = { TextButton(onClick = { confirmAction = null }) { Text("Cancel") } })
     if (creating) AlertDialog(onDismissRequest = { if (!busy) creating = false }, title = { Text("Create group") }, text = {
         Column {
             OutlinedTextField(name, { name = it }, label = { Text("Group name") })

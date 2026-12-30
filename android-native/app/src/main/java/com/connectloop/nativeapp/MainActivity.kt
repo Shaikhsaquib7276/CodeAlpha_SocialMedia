@@ -94,6 +94,9 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
     var thread by remember { mutableStateOf<JSONObject?>(null) }
     var draft by remember { mutableStateOf("") }
+    var pendingTexts by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var imageSendId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var uploadedImageId by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -131,7 +134,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     var pushEnabled by remember { mutableStateOf(pushPrefs.getBoolean("enabled", false)) }
     var pushStatus by remember { mutableStateOf("") }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) { pushEnabled = true; pushPrefs.edit().putBoolean("enabled", true).apply() } else pushStatus = "Notification permission denied." }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) { photo = it; video = null } }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) { photo = it; video = null; imageSendId = UUID.randomUUID().toString(); uploadedImageId = null } }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) { video = it; photo = null } }
     val listState = rememberLazyListState()
     LaunchedEffect(thread?.optString("id"), rows.size) { if (thread != null && rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex) }
@@ -148,6 +151,13 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             }
             finally { busy = false }
         }
+    }
+    LaunchedEffect(user?.optString("id"), thread?.optString("id")) {
+        pendingTexts = emptyList()
+        imageSendId = UUID.randomUUID().toString(); uploadedImageId = null
+        val owner = user?.optString("id") ?: return@LaunchedEffect
+        val id = thread?.optString("id") ?: return@LaunchedEffect
+        try { pendingTexts = api.pendingText(owner,id) } catch (e: CancellationException) { throw e } catch (_: Exception) { error = "Pending messages could not be read." }
     }
     suspend fun load() {
         val id = thread?.optString("id")
@@ -273,7 +283,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (user != null) key(user!!.optString("id")) { CallPanel(api, thread?.optString("id"), foreground, !cachedContent) }
-            if (cachedContent && user != null) Text("Offline snapshot — refresh to reconnect. Changes are not queued.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            if (cachedContent && user != null) Text("Offline snapshot — text messages can be saved for manual retry.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             AnimatedVisibility(error.isNotEmpty()) { Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) { Text(error, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer) } }
             if (info.isNotEmpty()) Text(info)
             if (starting) {
@@ -445,6 +455,25 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                         val page = api.request("/feed?mode=$feedMode&cursor=" + java.net.URLEncoder.encode(nextCursor!!, "UTF-8"))
                         rows = (rows + page.items()).distinctBy { it.optString("id") }; nextCursor = page.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
                     } }) { Text("Load more") }
+                    if (thread != null && pendingTexts.isNotEmpty()) {
+                        Text("Pending messages · ${pendingTexts.size}", fontWeight = FontWeight.Bold)
+                        Text("Retry after reconnecting. Deleting removes the local retry, not a message already received by the server.", style = MaterialTheme.typography.labelSmall)
+                        LazyColumn(Modifier.heightIn(max = 130.dp)) {
+                            items(pendingTexts, key = { it.getString("clientId") }) { item ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(item.optString("text"), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    TextButton(enabled = !busy, onClick = { run {
+                                        val owner = user!!.getString("id"); val id = thread!!.getString("id")
+                                        try { api.sendPendingText(owner,id,item) } finally { pendingTexts = api.pendingText(owner,id) }
+                                        load()
+                                    } }) { Text("Retry") }
+                                    TextButton(enabled = !busy, onClick = { run {
+                                        val owner = user!!.getString("id"); api.removePendingText(owner,item.getString("clientId")); pendingTexts = api.pendingText(owner,thread!!.getString("id"))
+                                    } }) { Text("Discard") }
+                                }
+                            }
+                        }
+                    }
                     if (thread != null || tab == "Feed") {
                         if (thread == null) {
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -454,20 +483,27 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                         }
                         if (editingPost == null || thread != null) Row {
                             TextButton(enabled = !busy, onClick = { picker.launch("image/*") }) { Text(if (photo == null) "Attach image" else "Change image") }
-                            if (photo != null) TextButton(enabled = !busy, onClick = { photo = null }) { Text("Remove image") }
+                            if (photo != null) TextButton(enabled = !busy, onClick = { photo = null; uploadedImageId = null; imageSendId = UUID.randomUUID().toString() }) { Text("Remove image") }
                             if (thread == null) TextButton(enabled = !busy, onClick = { videoPicker.launch("video/*") }) { Text(if (video == null) "Attach video" else "Change video") }
                             if (video != null) TextButton(enabled = !busy, onClick = { video = null }) { Text("Remove video") }
                         }
-                        OutlinedTextField(draft, { draft = it }, label = { Text(if (thread != null) "Message" else "Write a post") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), maxLines = 4)
+                        OutlinedTextField(draft, { draft = it; imageSendId = UUID.randomUUID().toString() }, enabled = !busy, label = { Text(if (thread != null) "Message" else "Write a post") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), maxLines = 4)
                         Button(enabled = !busy && (draft.isNotBlank() || photo != null || (thread == null && video != null)) && draft.length <= 2000, onClick = {
                             run {
                                 val id = thread?.optString("id")
-                                val imageId = photo?.let { api.uploadImage(context, it) }
-                                if (id != null) {
-                                    val payload = json("clientId" to UUID.randomUUID().toString(), "text" to draft.trim())
-                                    imageId?.let { payload.put("imageId", it) }
-                                    api.request("/conversations/$id/messages", "POST", payload)
+                                if (id != null && photo == null) {
+                                    val owner = user!!.getString("id")
+                                    val item = api.enqueueText(owner,id,draft.trim())
+                                    draft = ""
+                                    pendingTexts = api.pendingText(owner,id)
+                                    try { api.sendPendingText(owner,id,item) }
+                                    finally { pendingTexts = api.pendingText(owner,id) }
+                                } else if (id != null) {
+                                    val imageId = uploadedImageId ?: api.uploadImage(context,requireNotNull(photo)).also { uploadedImageId = it }
+                                    api.request("/conversations/$id/messages","POST",json("clientId" to imageSendId,"text" to draft.trim(),"imageId" to imageId))
+                                    uploadedImageId = null; imageSendId = UUID.randomUUID().toString()
                                 } else {
+                                    val imageId = photo?.let { api.uploadImage(context, it) }
                                     val payload = json("text" to draft.trim(), "visibility" to visibility)
                                     val edit = editingPost
                                     if (edit != null) api.request("/posts/" + edit.getString("id"), "PATCH", payload)
