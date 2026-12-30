@@ -131,15 +131,17 @@ const finish = (status: string, now: Date) => ({
 });
 async function sweep(filter: Record<string, unknown>) {
   const now = new Date();
-  await Call.updateMany(
-    {
-      $and: [
-        filter,
-        { live: true, status: "ringing", ringUntil: { $lte: now } },
-      ],
-    },
-    finish("missed", now),
-  );
+  const ringingFilter={$and:[filter,{live:true,status:"ringing",ringUntil:{$lte:now}}]};
+  const expiredCalls=await Call.find(ringingFilter).sort({ringUntil:1}).limit(100).select("callerId calleeId kind ringUntil").lean();
+  for(const call of expiredCalls){
+    const changed=await Call.updateOne({_id:call._id,live:true,status:"ringing",ringUntil:{$lte:now}},finish("missed",now));
+    // Atomic transition: concurrent sweeps cannot notify the same missed call twice.
+    // Suppress stale alerts when a sleeping deployment wakes much later.
+    if(changed.modifiedCount&&call.ringUntil&&now.getTime()-call.ringUntil.getTime()<300000){
+      void signal(String(call.calleeId),String(call._id));
+      void pushToUser(String(call.calleeId),"missed","/calls",String(call.callerId),{eventId:String(call._id),callKind:call.kind as "audio"|"video"});
+    }
+  }
   await Call.updateMany(
     {
       $and: [
@@ -296,7 +298,7 @@ callsRouter.post(
       });
       res.status(201).json(view(c, viewer));
       void signal(String(other), String(c._id));
-      void pushToUser(String(other),d.kind,"/calls",String(viewer));
+      void pushToUser(String(other),d.kind,"/calls",String(viewer),{eventId:String(c._id)});
     } catch (e: any) {
       if (e.code === 11000)
         throw new HttpError(
