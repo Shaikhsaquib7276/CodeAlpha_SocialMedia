@@ -371,8 +371,40 @@ try {
   let gotActivity=false;
   for(let i=0;i<40;i++){if((await readFile(pushLog,"utf8")).includes('"kind":"activity"')){gotActivity=true;break;}await new Promise(resolve=>setTimeout(resolve,100));}
   assert.ok(gotActivity,"Social activity event must send a push");
+  async function otherJson(method,route,body,status=200){
+    const response=await fetch(productionBase+route,{method,headers:{...secondHeaders,...(body!==undefined?{"Content-Type":"application/json"}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    const data=response.status===204?null:await response.json();
+    assert.equal(response.status,status,method+" "+route+" "+JSON.stringify(data));return data;
+  }
+  await otherJson("POST","/push/test",{token:pushToken},404);
+  await prodJson("PUT","/users/"+secondAccount.user.id+"/follow",undefined,204);
+  const pushConversation=await otherJson("POST","/conversations",{userId:account.user.id});
+  const secretText="Private CI text must not appear in a notification";
+  const payload={clientId:randomUUID(),text:secretText};
+  await otherJson("POST","/conversations/"+pushConversation.id+"/messages",payload,201);
+  await otherJson("POST","/conversations/"+pushConversation.id+"/messages",payload,201);
+  const pushGroup=await otherJson("POST","/groups",{name:"CI Push group",members:[account.user.id]},201);
+  await otherJson("POST","/groups/"+pushGroup.id+"/messages",{clientId:randomUUID(),text:secretText},201);
+  const callDevice=randomUUID();
+  const incomingCall=await otherJson("POST","/calls",{conversationId:pushConversation.id,kind:"audio",clientId:callDevice},201);
+  let observed=[];
+  for(let i=0;i<60;i++){
+    observed=(await readFile(pushLog,"utf8")).trim().split("\n").map(JSON.parse);
+    if(["message","group","audio"].every(k=>observed.some(e=>e.kind===k)))break;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  for(const kind of ["message","group","audio"])assert.ok(observed.some(e=>e.kind===kind),"Missing "+kind+" push");
+  assert.equal(observed.filter(e=>e.kind==="message").length,1,"Retry must not duplicate a message push");
+  assert.ok(!JSON.stringify(observed).includes(secretText));
+  assert.equal(observed.find(e=>e.kind==="audio").ttl,"30");
+  await otherJson("PUT","/calls/"+incomingCall.id+"/end",{clientId:callDevice},204);
   await prodJson("DELETE","/push/session",undefined,204);
   await prodJson("POST","/push/test",{token:pushToken},404);
+  await prodJson("PUT","/push/device",{token:pushToken});
+  await prodJson("POST","/auth/logout",undefined,204);
+  const {default:pushMongoose}=await import("mongoose");
+  await pushMongoose.connect(process.env.MONGODB_URI);
+  try{assert.equal(await pushMongoose.connection.collection("pushdevices").countDocuments({userId:new pushMongoose.Types.ObjectId(account.user.id)}),0,"Logout must unlink push devices");}finally{await pushMongoose.disconnect();}
   const events=(await readFile(pushLog,"utf8")).trim().split("\n").map(JSON.parse);
   assert.equal(events[0].kind,"test");
   assert.ok(events.some(e=>e.kind==="activity"&&e.body==="You have new activity."));
