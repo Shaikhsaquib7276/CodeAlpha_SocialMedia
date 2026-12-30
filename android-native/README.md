@@ -7,3 +7,6 @@ CI builds a debug APK, not a production release. Do not claim runtime verificati
 
 ## Phase 2 — authentication hardening
 Android Keystore AES-GCM encrypted session cookie storage, session restore, logout cleanup, expired-session recovery, password confirmation, native reset via pasted email recovery link/token. Google sign-in is intentionally not wired to the website browser session: it requires a separate secure native OAuth exchange on the backend and Google client configuration. Never copy browser cookies or client secrets into the APK. No server deployment changed. Build and real account tests pending.
+
+## Phase 3 — native UI polish
+Material 3 bottom navigation, persistent System/Light/Dark preference, branded connecting screen, scrollable auth forms, initial avatars, feed cards, unread chips, chat bubbles and automatic scroll to latest message. Current timestamps are displayed as UTC HH:mm, not device-local time. No screenshot or device UI verification yet. No real-time updates or media support added in this phase.

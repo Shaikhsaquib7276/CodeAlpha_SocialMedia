@@ -6,6 +6,24 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,14 +48,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF087F69), secondary = Color(0xFF126B60))) {
-                ConnectLoop(api)
+            val prefs = remember { getSharedPreferences("appearance", MODE_PRIVATE) }
+            var appearance by remember { mutableStateOf(prefs.getString("theme", "System") ?: "System") }
+            val dark = when (appearance) { "Dark" -> true; "Light" -> false; else -> isSystemInDarkTheme() }
+            MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF75DCC1), secondary = Color(0xFFA4CFC2)) else lightColorScheme(primary = Color(0xFF087F69), secondary = Color(0xFF126B60), background = Color(0xFFF5F8F7), surface = Color(0xFFFAFCFB))) {
+                ConnectLoop(api, appearance) { appearance = it; prefs.edit().putString("theme", it).apply() }
             }
         }
     }
 }
 @Composable
-fun ConnectLoop(api: Api) {
+fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf<JSONObject?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -56,6 +77,8 @@ fun ConnectLoop(api: Api) {
     var thread by remember { mutableStateOf<JSONObject?>(null) }
     var draft by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(thread?.optString("id"), rows.size) { if (thread != null && rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex) }
     fun run(block: suspend () -> Unit) {
         if (busy) return
         busy = true; error = ""; info = ""
@@ -82,17 +105,29 @@ fun ConnectLoop(api: Api) {
     }
     BackHandler(enabled = thread != null && !busy) { thread = null; draft = ""; rows = emptyList(); run { load() } }
     LaunchedEffect(Unit) { run { try { user = api.session().optJSONObject("user"); if (user != null) load() } finally { starting = false } } }
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("ConnectLoop", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (thread == null) Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LoopAvatar("CL", 42)
+                Text("ConnectLoop", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+            AnimatedVisibility(error.isNotEmpty()) { Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) { Text(error, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer) } }
             if (info.isNotEmpty()) Text(info)
             if (starting) {
-                Text("Connecting securely…")
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        LoopAvatar("CL", 76)
+                        CircularProgressIndicator()
+                        Text("Connecting securely…")
+                    }
+                }
             } else if (user == null) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(mode, style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(24.dp))
+                Text(when (mode) { "Login" -> "Welcome back"; "Register" -> "Create your account"; "Forgot" -> "Recover your account"; else -> "Choose a new password" }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Stay connected with your people.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (mode == "Register") {
                     OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -129,57 +164,62 @@ fun ConnectLoop(api: Api) {
                 } }
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(thread?.optJSONObject("other")?.optString("displayName") ?: tab, style = MaterialTheme.typography.titleLarge)
-                    TextButton(enabled = !busy, onClick = { run { load() } }) { Text("Refresh") }
-                }
-                if (thread != null) {
-                    TextButton(enabled = !busy, onClick = { thread = null; rows = emptyList(); draft = ""; run { load() } }) { Text("Back to chats") }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf("Feed", "Chats", "People", "Profile").forEach { target ->
-                            TextButton(enabled = !busy && tab != target, onClick = { tab = target; rows = emptyList(); draft = ""; run { load() } }) { Text(target) }
-                        }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (thread != null) {
+                        IconButton(enabled = !busy, onClick = { thread = null; rows = emptyList(); draft = ""; run { load() } }) { Icon(Icons.Default.ArrowBack, "Back to chats") }
+                        LoopAvatar(thread?.optJSONObject("other")?.optString("displayName").orEmpty(), 40)
+                        Spacer(Modifier.width(10.dp))
                     }
+                    Text(thread?.optJSONObject("other")?.optString("displayName") ?: tab, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IconButton(enabled = !busy, onClick = { run { load() } }) { Icon(Icons.Default.Refresh, "Refresh") }
                 }
                 if (tab == "People" && thread == null) {
                     OutlinedTextField(query, { query = it }, label = { Text("Search people") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(enabled = !busy, onClick = { run { load() } }) { Text("Search") }
                 }
                 if (tab == "Profile" && thread == null) {
-                    Text(user!!.optString("displayName"), style = MaterialTheme.typography.headlineSmall)
-                    Text("@" + user!!.optString("username"))
-                    Text(user!!.optString("bio"))
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LoopAvatar(user!!.optString("displayName"), 84)
+                            Text(user!!.optString("displayName"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text("@" + user!!.optString("username"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(user!!.optString("bio"))
+                        }
+                    }
+                    Text("Appearance", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("System", "Light", "Dark").forEach { choice -> FilterChip(selected = appearance == choice, onClick = { onAppearance(choice) }, label = { Text(choice) }) }
+                    }
                     Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); user = null; rows = emptyList(); draft = ""; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
                 } else {
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (rows.isEmpty()) item { Text("Nothing to show yet.") }
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                        if (rows.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text(if (busy) "Loading…" else "Nothing to show yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                         items(rows) { item ->
                             val currentThread = thread
                             if (currentThread != null) {
                                 val mine = item.optString("senderId") == user?.optString("id")
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                                    Card { Column(Modifier.widthIn(max = 280.dp).padding(12.dp)) {
+                                    Surface(shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp), color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) { Column(Modifier.widthIn(max = 280.dp).padding(12.dp)) {
                                         Text(if (item.optBoolean("deleted")) "Message removed" else item.optString("text").ifBlank { if (item.optBoolean("hasImage")) "[Image]" else "" })
-                                        if (mine && !item.optBoolean("deleted")) Text(if (item.optBoolean("read")) "Seen" else "Sent", style = MaterialTheme.typography.labelSmall)
+                                        Text(item.optString("createdAt").substringAfter("T", "").take(5) + if (mine && !item.optBoolean("deleted")) (if (item.optBoolean("read")) " · Seen" else " · Sent") else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End))
                                     } }
                                 }
                             } else {
-                                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Card(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     when (tab) {
                                         "Feed" -> {
-                                            Text(item.optJSONObject("author")?.optString("displayName").orEmpty(), style = MaterialTheme.typography.titleMedium)
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { LoopAvatar(item.optJSONObject("author")?.optString("displayName").orEmpty(), 40); Column { Text(item.optJSONObject("author")?.optString("displayName").orEmpty(), fontWeight = FontWeight.Bold); Text("@" + item.optJSONObject("author")?.optString("username").orEmpty(), style = MaterialTheme.typography.labelSmall) } }
                                             Text(item.optString("text"))
                                             if ((item.optJSONArray("mediaIds")?.length() ?: 0) > 0 || item.optBoolean("hasVideo")) Text("Media preview not yet supported")
                                             TextButton(enabled = !busy, onClick = { run { api.request("/posts/" + item.getString("id") + "/likes", if (item.optBoolean("liked")) "DELETE" else "PUT"); load() } }) { Text((if (item.optBoolean("liked")) "Unlike" else "Like") + " · " + item.optInt("likes")) }
                                         }
                                         "Chats" -> {
-                                            Text(item.optJSONObject("other")?.optString("displayName").orEmpty(), style = MaterialTheme.typography.titleMedium)
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { LoopAvatar(item.optJSONObject("other")?.optString("displayName").orEmpty(), 48); Text(item.optJSONObject("other")?.optString("displayName").orEmpty(), modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold); if (item.optInt("unread") > 0) Badge { Text(item.optInt("unread").toString()) } }
                                             Text(item.optJSONObject("latest")?.optString("text").orEmpty() + if (item.optInt("unread") > 0) " · " + item.optInt("unread") + " unread" else "")
                                             TextButton(enabled = !busy, onClick = { thread = item; rows = emptyList(); run { load(); rows.lastOrNull { it.optString("senderId") != user?.optString("id") && !it.optBoolean("deleted") }?.let { api.request("/conversations/" + item.getString("id") + "/seen", "PUT", json("messageId" to it.getString("id"))) } } }) { Text("Open chat") }
                                         }
                                         "People" -> {
-                                            Text(item.optString("displayName"), style = MaterialTheme.typography.titleMedium)
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { LoopAvatar(item.optString("displayName"), 44); Text(item.optString("displayName"), fontWeight = FontWeight.Bold) }
                                             Text("@" + item.optString("username"))
                                             TextButton(enabled = !busy, onClick = { run { val c = api.request("/conversations", "POST", json("userId" to item.getString("id"))); thread = json("id" to c.getString("id"), "other" to item); tab = "Chats"; rows = emptyList(); load() } }) { Text("Message") }
                                         }
@@ -189,7 +229,7 @@ fun ConnectLoop(api: Api) {
                         }
                     }
                     if (thread != null || tab == "Feed") {
-                        OutlinedTextField(draft, { draft = it }, label = { Text(if (thread != null) "Message" else "Write a post") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(draft, { draft = it }, label = { Text(if (thread != null) "Message" else "Write a post") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), maxLines = 4)
                         Button(enabled = !busy && draft.isNotBlank() && draft.length <= 2000, onClick = {
                             run {
                                 val id = thread?.optString("id")
@@ -201,6 +241,25 @@ fun ConnectLoop(api: Api) {
                     }
                 }
             }
+            }
+            if (user != null && thread == null) {
+                NavigationBar {
+                    val destinations = listOf("Feed" to Icons.Default.Home, "Chats" to Icons.Default.Email, "People" to Icons.Default.Search, "Profile" to Icons.Default.Person)
+                    destinations.forEach { (target, image) ->
+                        NavigationBarItem(selected = tab == target, enabled = !busy, onClick = {
+                            if (tab != target) { tab = target; rows = emptyList(); draft = ""; run { load() } }
+                        }, icon = { Icon(image, contentDescription = target) }, label = { Text(target) })
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun LoopAvatar(name: String, size: Int) {
+    val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
+    Box(Modifier.size(size.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+        Text(initials, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, style = if (size >= 70) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
     }
 }
