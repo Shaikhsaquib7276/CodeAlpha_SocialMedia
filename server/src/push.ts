@@ -10,16 +10,49 @@ import {config} from "./config.js";
 const webSchema=z.object({apiKey:z.string().min(10),projectId:z.string().regex(/^[a-z0-9-]+$/),messagingSenderId:z.string().regex(/^\d+$/),appId:z.string().min(5),authDomain:z.string().optional()});
 const accountSchema=z.object({project_id:z.string(),client_email:z.string().email(),private_key:z.string()});
 function settings(){
-  const {FCM_WEB_CONFIG,FCM_VAPID_PUBLIC_KEY,FCM_SERVICE_ACCOUNT_JSON}=process.env;
-  if(!FCM_WEB_CONFIG&&!FCM_VAPID_PUBLIC_KEY&&!FCM_SERVICE_ACCOUNT_JSON)return null;
-  try{
-    const web=webSchema.parse(JSON.parse(FCM_WEB_CONFIG??"")),account=accountSchema.parse(JSON.parse(FCM_SERVICE_ACCOUNT_JSON??""));
-    const vapid=z.string().regex(/^[A-Za-z0-9_-]{87}$/).parse(FCM_VAPID_PUBLIC_KEY);
-    if(web.projectId!==account.project_id||Buffer.from(vapid,"base64url")[0]!==4)throw Error("Invalid configuration");
-    const key=createPrivateKey(account.private_key);
-    if(key.asymmetricKeyType!=="rsa")throw Error("Invalid key");
-    return {web,account,vapid,key};
-  }catch{console.warn("Web push disabled: invalid or incomplete FCM configuration.");return null;}
+  // Log only fixed diagnostic descriptions, never environment values or parser
+  // exception messages (which can contain credentials).
+  const rawWeb=process.env.FCM_WEB_CONFIG?.trim();
+  const rawVapid=process.env.FCM_VAPID_PUBLIC_KEY?.trim();
+  const rawAccount=process.env.FCM_SERVICE_ACCOUNT_JSON?.trim();
+  const issues:string[]=[];
+  if(!rawWeb)issues.push("FCM_WEB_CONFIG is missing or empty");
+  if(!rawVapid)issues.push("FCM_VAPID_PUBLIC_KEY is missing or empty");
+  if(!rawAccount)issues.push("FCM_SERVICE_ACCOUNT_JSON is missing or empty");
+  function parseJson<T extends z.ZodTypeAny>(raw:string|undefined,name:string,schema:T):z.infer<T>|undefined{
+    if(!raw)return undefined;
+    let value:unknown;
+    try{value=JSON.parse(raw);}catch{issues.push(name+" is not valid JSON (paste the JSON object only, with double-quoted keys)");return undefined;}
+    const parsed=schema.safeParse(value);
+    if(!parsed.success){
+      const fields=parsed.error.issues.map(issue=>issue.path.join(".")||"JSON object");
+      issues.push(name+" has missing or invalid fields: "+[...new Set(fields)].join(", "));
+      return undefined;
+    }
+    return parsed.data;
+  }
+  const web=parseJson(rawWeb,"FCM_WEB_CONFIG",webSchema);
+  const account=parseJson(rawAccount,"FCM_SERVICE_ACCOUNT_JSON",accountSchema);
+  // Accept surrounding whitespace and an optional standard base64 padding
+  // character. Store the canonical base64url public key expected by Firebase.
+  const vapid=rawVapid?.replace(/=$/,"").replace(/\+/g,"-").replace(/\//g,"_");
+  if(rawVapid&&(!vapid||!/^[A-Za-z0-9_-]{87}$/.test(vapid)||Buffer.from(vapid,"base64url").length!==65||Buffer.from(vapid,"base64url")[0]!==4))
+    issues.push("FCM_VAPID_PUBLIC_KEY must be the complete 65-byte uncompressed public Web Push certificate key (87 base64url characters)");
+  if(web&&account&&web.projectId!==account.project_id)issues.push("FCM_WEB_CONFIG projectId does not match FCM_SERVICE_ACCOUNT_JSON project_id");
+  let key:ReturnType<typeof createPrivateKey>|undefined;
+  if(account){
+    try{
+      key=createPrivateKey(account.private_key);
+      if(key.asymmetricKeyType!=="rsa"){key=undefined;issues.push("FCM_SERVICE_ACCOUNT_JSON private_key must be an RSA private key");}
+    }catch{issues.push("FCM_SERVICE_ACCOUNT_JSON private_key cannot be parsed (paste the original downloaded JSON, preserving escaped newlines)");}
+  }
+  if(issues.length||!web||!account||!vapid||!key){
+    console.warn("Web push disabled: invalid or incomplete FCM configuration.");
+    for(const issue of issues)console.warn("FCM configuration: "+issue);
+    return null;
+  }
+  console.info("Web push configuration validated (provider delivery not yet tested).");
+  return {web,account,vapid,key};
 }
 const settingsValue=settings();
 const enabled=!!settingsValue;
