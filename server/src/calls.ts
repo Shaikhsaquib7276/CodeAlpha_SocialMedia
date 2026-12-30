@@ -198,16 +198,20 @@ function view(c: any, viewer: Types.ObjectId) {
 }
 function iceServers(userId: string) {
   const servers: Array<{
-    urls: string;
+    urls: string | string[];
     username?: string;
     credential?: string;
   }> = [];
-  if (config.CALL_STUN_URL) servers.push({ urls: config.CALL_STUN_URL });
+  const urls = (value: string) => {
+    const list = [...new Set(value.split(",").map(url => url.trim()))];
+    return list.length === 1 ? list[0] : list;
+  };
+  if (config.CALL_STUN_URL) servers.push({ urls: urls(config.CALL_STUN_URL) });
   if (config.CALL_TURN_URL && config.CALL_TURN_SECRET) {
     const username =
       String(Math.floor(Date.now() / 1000) + 7200) + ":" + userId;
     servers.push({
-      urls: config.CALL_TURN_URL,
+      urls: urls(config.CALL_TURN_URL),
       username,
       credential: createHmac("sha1", config.CALL_TURN_SECRET)
         .update(username)
@@ -215,7 +219,7 @@ function iceServers(userId: string) {
     });
   }
   if (config.CALL_TURN_URL && config.CALL_TURN_USERNAME && config.CALL_TURN_CREDENTIAL) {
-    servers.push({ urls:config.CALL_TURN_URL, username:config.CALL_TURN_USERNAME, credential:config.CALL_TURN_CREDENTIAL });
+    servers.push({ urls:urls(config.CALL_TURN_URL), username:config.CALL_TURN_USERNAME, credential:config.CALL_TURN_CREDENTIAL });
   }
   return servers;
 }
