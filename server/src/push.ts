@@ -114,7 +114,7 @@ async function chatUnread(userId:string,kind:Kind,id?:string){
   const receipt=await DirectReceipt.findOne({conversationId:id,userId}).select("lastReadId").lean();
   return Message.countDocuments({conversationId:id,senderId:{$ne:userId},deletedAt:{$exists:false},...(receipt?{_id:{$gt:receipt.lastReadId}}:{})});
  }
- const receipt=await mongoose.models.GroupReceipt.findOne({groupId:id,userId}).select("lastReadId").lean();
+ const receipt=await mongoose.models.GroupReceipt.findOne({groupId:id,userId}).select("lastReadId").lean() as {lastReadId:mongoose.Types.ObjectId}|null;
  return mongoose.models.GroupMessage.countDocuments({groupId:id,senderId:{$ne:userId},...(receipt?{_id:{$gt:receipt.lastReadId}}:{})});
 }
 const badgeUrl="/api/v1/push/badge.png";
@@ -146,7 +146,7 @@ async function deliver(token:string,kind:Kind,path:string,alert=alertFor(kind,pa
  const call=kind==="audio"||kind==="video";
  const response=await fetch("https://fcm.googleapis.com/v1/projects/"+settingsValue!.web.projectId+"/messages:send",{
   method:"POST",headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json"},
-  body:JSON.stringify({message:{token,data:{kind,path:target(path),unread:String(alert.unread),sound:alert.silent?"0":"1",vibration:alert.vibrate?"1":"0"},webpush:{headers:{TTL:call?"30":"300",Urgency:call||kind==="message"?"high":"normal"},notification:{title:alert.title,body:alert.body,icon:alert.icon,badge:config.APP_ORIGIN+badgeUrl,tag:alert.tag,silent:alert.silent,...(alert.vibrate?{vibrate:[150,80,150]}:{}),...(!alert.silent?{renotify:true}:{})},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
+  body:JSON.stringify({message:{token,data:{kind,path:target(path),tag:alert.tag,unread:String(alert.unread),sound:alert.silent?"0":"1",vibration:alert.vibrate?"1":"0"},webpush:{headers:{TTL:call?"30":"300",Urgency:call||kind==="message"?"high":"normal"},notification:{title:alert.title,body:alert.body,icon:alert.icon,badge:config.APP_ORIGIN+badgeUrl,tag:alert.tag,silent:alert.silent,...(alert.vibrate?{vibrate:[150,80,150]}:{}),...(!alert.silent?{renotify:true}:{})},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
  if(response.ok)return "sent";
  if(response.status===401)cached=undefined;
  const data=await response.json().catch(()=>null);
