@@ -295,6 +295,18 @@ async function getGroup(id: Types.ObjectId, viewer: Types.ObjectId) {
     throw new HttpError(404, "Group unavailable.");
   return g;
 }
+// Only eligible mutual contacts are offered in the group picker.
+phase4.get("/groups/eligible",auth,wrap(async(req,res)=>{
+  const viewer=me(req), q=z.string().trim().max(60).default("").parse(req.query.q);
+  const g=await graph(viewer);
+  const incoming=await Follow.find({followingId:viewer,status:"accepted",followerId:{$in:g.following}}).select("followerId").lean();
+  const blocked=new Set(g.blocked.map(String));
+  const eligible=incoming.map(f=>f.followerId).filter(id=>String(id)!==String(viewer)&&!blocked.has(String(id)));
+  const escaped=q.replace(/[.*+?^${}()|[\]\\]/g,"\\phase4.post(
+  "/groups",");
+  const people=await User.find({status:"active",_id:{$in:eligible},...(q?{$or:[{username:{$regex:escaped,$options:"i"}},{displayName:{$regex:escaped,$options:"i"}}]}:{})}).sort({username:1}).limit(50).lean();
+  res.json({items:people.map(safeUser)});
+}));
 phase4.post(
   "/groups",
   auth,
