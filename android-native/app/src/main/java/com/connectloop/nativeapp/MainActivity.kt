@@ -6,6 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,7 +25,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
-    private val api = Api()
+    private val api by lazy { Api(applicationContext) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -42,6 +44,9 @@ fun ConnectLoop(api: Api) {
     var error by remember { mutableStateOf("") }
     var info by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("Login") }
+    var resetLink by remember { mutableStateOf("") }
+    var starting by remember { mutableStateOf(true) }
+    var confirmPassword by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
@@ -56,7 +61,12 @@ fun ConnectLoop(api: Api) {
         busy = true; error = ""; info = ""
         scope.launch {
             try { block() } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = e.message ?: "Connection failed. Try again." }
+            catch (e: Exception) {
+                if (e is ApiException && e.status == 401 && user != null) {
+                    api.clearSession(); user = null; rows = emptyList(); thread = null; draft = ""; password = ""; mode = "Login"
+                }
+                error = e.message ?: "Connection failed. Try again."
+            }
             finally { busy = false }
         }
     }
@@ -71,38 +81,53 @@ fun ConnectLoop(api: Api) {
         }
     }
     BackHandler(enabled = thread != null && !busy) { thread = null; draft = ""; rows = emptyList(); run { load() } }
-    LaunchedEffect(Unit) { run { user = api.session().optJSONObject("user"); if (user != null) load() } }
+    LaunchedEffect(Unit) { run { try { user = api.session().optJSONObject("user"); if (user != null) load() } finally { starting = false } } }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("ConnectLoop", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             if (info.isNotEmpty()) Text(info)
-            if (user == null) {
+            if (starting) {
+                Text("Connecting securely…")
+            } else if (user == null) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(mode, style = MaterialTheme.typography.headlineSmall)
                 if (mode == "Register") {
                     OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
-                OutlinedTextField(email, { email = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (mode == "Reset") OutlinedTextField(resetLink, { resetLink = it }, label = { Text("Paste recovery link or token") }, modifier = Modifier.fillMaxWidth())
+                if (mode != "Reset") OutlinedTextField(email, { email = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (mode != "Forgot") OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                Button(enabled = !busy && email.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+                if (mode == "Register" || mode == "Reset") OutlinedTextField(confirmPassword, { confirmPassword = it }, label = { Text("Confirm password (12+ characters)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(enabled = !busy && (if (mode == "Reset") resetLink.isNotBlank() else email.isNotBlank()), modifier = Modifier.fillMaxWidth(), onClick = {
                     run {
+                        if (mode == "Register" || mode == "Reset") {
+                            require(password.length >= 12 && password.toByteArray().size <= 72) { "Use at least 12 characters and at most 72 bytes." }
+                            require(password == confirmPassword) { "Passwords do not match." }
+                        }
                         api.session()
-                        if (mode == "Forgot") {
+                        if (mode == "Reset") {
+                            val token = resetLink.trim().substringAfter("#reset=", resetLink.trim())
+                            require(Regex("[a-f0-9]{64}").matches(token)) { "Invalid recovery link or token." }
+                            api.request("/auth/reset", "POST", json("token" to token, "password" to password))
+                            api.clearSession(); resetLink = ""; password = ""; confirmPassword = ""; mode = "Login"; info = "Password updated. Sign in again."
+                        } else if (mode == "Forgot") {
                             api.request("/auth/forgot", "POST", json("email" to email.trim()))
                             info = "If eligible, a recovery email will be sent."
                         } else {
                             val payload = json("email" to email.trim(), "password" to password)
                             if (mode == "Register") { payload.put("username", username.trim()); payload.put("displayName", displayName.trim()) }
                             user = api.request(if (mode == "Register") "/auth/register" else "/auth/login", "POST", payload).optJSONObject("user")
-                            password = ""; tab = "Feed"; load()
+                            password = ""; confirmPassword = ""; tab = "Feed"; load()
                         }
                     }
                 }) { Text(if (mode == "Forgot") "Send reset email" else mode) }
-                Row { listOf("Login", "Register", "Forgot").filter { it != mode }.forEach { target ->
-                    TextButton(enabled = !busy, onClick = { mode = target; error = ""; info = "" }) { Text(target) }
+                Row { listOf("Login", "Register", "Forgot", "Reset").filter { it != mode }.forEach { target ->
+                    TextButton(enabled = !busy, onClick = { mode = target; password = ""; confirmPassword = ""; resetLink = ""; error = ""; info = "" }) { Text(target) }
                 } }
+                }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(thread?.optJSONObject("other")?.optString("displayName") ?: tab, style = MaterialTheme.typography.titleLarge)
@@ -125,7 +150,7 @@ fun ConnectLoop(api: Api) {
                     Text(user!!.optString("displayName"), style = MaterialTheme.typography.headlineSmall)
                     Text("@" + user!!.optString("username"))
                     Text(user!!.optString("bio"))
-                    Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); user = null; rows = emptyList(); draft = ""; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
+                    Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); user = null; rows = emptyList(); draft = ""; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
                 } else {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (rows.isEmpty()) item { Text("Nothing to show yet.") }

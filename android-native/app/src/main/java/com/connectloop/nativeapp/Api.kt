@@ -1,5 +1,6 @@
 package com.connectloop.nativeapp
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.*
@@ -9,14 +10,18 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.util.concurrent.TimeUnit
 
-class Api {
-    private val cookies = mutableMapOf<String, Cookie>()
+class Api(context: Context) {
+    private val vault = SessionVault(context.applicationContext)
+    private val cookies = mutableMapOf<String, Cookie>().apply { vault.load()?.let { put(it.name, it) } }
     private val client = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .callTimeout(60, TimeUnit.SECONDS)
         .cookieJar(object : CookieJar {
             @Synchronized override fun saveFromResponse(url: HttpUrl, values: List<Cookie>) {
-                values.forEach { if (it.expiresAt <= System.currentTimeMillis()) cookies.remove(it.name) else cookies[it.name] = it }
+                values.filter { it.name == "cl.sid" && it.secure && it.httpOnly }.forEach {
+                    if (it.expiresAt <= System.currentTimeMillis()) cookies.remove(it.name) else cookies[it.name] = it
+                    vault.save(cookies[it.name])
+                }
             }
             @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> =
                 cookies.values.filter { it.expiresAt > System.currentTimeMillis() && it.matches(url) }
@@ -33,13 +38,15 @@ class Api {
             client.newCall(b.method(method, payload).build()).execute().use { response ->
                 val raw = response.body?.string().orEmpty()
                 val data = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
-                if (!response.isSuccessful) error(data.optString("error", "Request failed (" + response.code + ")."))
+                if (!response.isSuccessful) throw ApiException(response.code, data.optString("error", "Request failed (" + response.code + ")."))
                 if (data.has("csrf")) csrf = data.getString("csrf")
                 data
             }
         }
     suspend fun session() = request("/auth/session")
+    suspend fun clearSession() = withContext(Dispatchers.IO) { cookies.clear(); vault.clear(); csrf = "" }
 }
+class ApiException(val status: Int, message: String) : Exception(message)
 fun json(vararg pairs: Pair<String, Any>): JSONObject = JSONObject().apply { pairs.forEach { put(it.first, it.second) } }
 fun JSONObject.items(): List<JSONObject> {
     val array = optJSONArray("items") ?: JSONArray()

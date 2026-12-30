@@ -4,3 +4,6 @@ Build: gradle :app:assembleDebug :app:lintDebug
 Implemented initial UI/API paths: email login, register, forgot-password request, feed/text posts/likes, people search, direct chat list, text send/read display, private seen update on inbox open, profile display and logout. Manual refresh only; first page only. Sessions are deliberately in-memory and are lost on process death.
 Not implemented: Google OAuth native exchange, live socket updates, FCM, calls, media rendering/upload, group chat, persistent encrypted session, offline caching, full accessibility, pagination, device testing, release signing. Existing backend only has direct conversations; groups need backend changes. No production server code changed.
 CI builds a debug APK, not a production release. Do not claim runtime verification from compilation alone.
+
+## Phase 2 — authentication hardening
+Android Keystore AES-GCM encrypted session cookie storage, session restore, logout cleanup, expired-session recovery, password confirmation, native reset via pasted email recovery link/token. Google sign-in is intentionally not wired to the website browser session: it requires a separate secure native OAuth exchange on the backend and Google client configuration. Never copy browser cookies or client secrets into the APK. No server deployment changed. Build and real account tests pending.
