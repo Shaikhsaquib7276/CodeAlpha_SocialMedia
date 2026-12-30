@@ -77,6 +77,15 @@ async function account(suffix) {
 const a = await account("a"),
   b = await account("b"),
   c = await account("c");
+assert.deepEqual(await a.call("GET","/push/config"),{enabled:false});
+await a.call("PUT","/push/device",{token:"x".repeat(80)},503);
+await a.call("POST","/push/test",{token:"x".repeat(80)},503);
+await a.call("DELETE","/push/session",undefined,204);
+const publicPush=await fetch(base+"/push/config.js");
+assert.equal(publicPush.status,200);
+assert.equal(await publicPush.text(),"self.CL_FIREBASE_CONFIG=null;");
+assert.equal((await fetch(base+"/push/config")).status,401);
+console.log("Optional push configuration is safely disabled; public config contains no credentials.");
 for (const x of [b, c]) {
   await a.call("PUT", "/users/" + x.user.id + "/follow", undefined, 204);
   await x.call("PUT", "/users/" + a.user.id + "/follow", undefined, 204);
