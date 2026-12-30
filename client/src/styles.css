@@ -1497,3 +1497,31 @@ button:disabled {
   .cl-call-screen .actionrow .follow,.cl-call-screen .cl8-end{min-height:48px}
   .cl-image-dialog{border-radius:0}
 }
+
+/* Stable chat viewport: incoming content never determines the pane height. */
+.cl-chat-selected .cl-chat{height:clamp(380px,68dvh,780px);min-height:0;align-items:stretch;overflow:hidden}
+.cl-chat-selected .cl-conversations{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.cl-chat-selected .cl-chat-pane{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.cl-chat-selected .cl-chat-top{flex:0 0 auto;min-width:0}
+.cl-chat-selected .cl-messages{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.cl-chat-selected .cl6-activity{flex:0 0 auto;margin:0;padding:7px 8px}
+.cl-chat-selected .cl-thread{flex:1 1 0;min-height:0;max-height:none;height:auto;overflow:auto;overflow-anchor:none;scroll-behavior:auto;overscroll-behavior:contain;display:block}
+.cl-thread-content{display:flex;flex-direction:column;gap:8px;min-height:100%;min-width:0}
+.cl-thread-content>.cl-bubble{flex:0 0 auto}
+.cl-older-messages{align-self:center;flex:none;min-height:36px;color:var(--primary)}
+.cl-chat-selected .cl-chat-bottom{flex:0 0 auto;background:var(--surface);min-width:0;padding:0 4px}
+.cl-chat-selected .cl6-read{margin:4px 0}
+.cl-chat-selected .cl-chat-compose{position:static}
+.cl-chat-selected .cl-bubble .cl-gallery .cl-image-open{width:100%;height:clamp(130px,24dvh,220px);display:block;aspect-ratio:4/3;background:var(--soft)}
+.cl-chat-selected .cl-bubble .cl-gallery .cl-image-open img{width:100%;height:100%;max-height:none;object-fit:contain}
+@media(max-width:600px){
+  .layout.cl-thread-page{height:100dvh;max-height:100dvh;max-width:none;padding:0;overflow:hidden}
+  .cl-thread-page .main{height:100%;padding:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .cl-thread-page .mobilebar,.cl-thread-page .cl-mobile-more{display:none}
+  .cl-thread-page .main>.cl8-incoming-banner{flex:0 0 auto;margin:4px}
+  .cl-thread-page .cl-chat-selected{display:flex;flex-direction:column;flex:1 1 0;min-height:0;height:auto;margin:0;padding:0;border:0;border-radius:0;overflow:hidden}
+  .cl-thread-page .cl-chat-selected .cl-chat{flex:1 1 0;display:grid;height:auto;min-height:0;grid-template-rows:minmax(0,1fr);gap:0}
+  .cl-thread-page .cl-chat-selected .cl-chat-top{position:static;padding-top:max(10px,env(safe-area-inset-top))}
+  .cl-thread-page .cl-chat-selected .cl-thread{min-height:0;max-height:none;padding:10px;border-radius:0}
+  .cl-thread-page .cl-chat-bottom{padding:0 8px env(safe-area-inset-bottom)}
+}
