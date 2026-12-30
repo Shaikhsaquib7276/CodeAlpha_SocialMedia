@@ -156,10 +156,7 @@ export function Stories({ user }: { user: User }) {
             <button onClick={() => setSelected(null)}>Close</button>
           </div>
           {story.hasMedia && (
-            <img
-              src={"/api/v1/stories/" + story.id + "/media"}
-              alt="Story photo"
-            />
+            <MediaGallery items={[{src:"/api/v1/stories/"+story.id+"/media",alt:"Story photo"}]}/>
           )}
           <p>{story.text}</p>
           <p className="small">
@@ -266,7 +263,7 @@ export function Groups({
     queryKey: ["groupPeople", search],
     queryFn: () =>
       api<{ items: User[] }>("/groups/eligible?q=" + encodeURIComponent(search)),
-    enabled: search.trim().length >= 2,
+    staleTime: 0,
   });
   const groups = useInfiniteQuery({
     queryKey: ["groups"],
@@ -391,6 +388,7 @@ export function Groups({
             Remove {p.displayName}
           </button>
         ))}
+        {error&&<p className="error" role="alert">{error}</p>}
         <p className="small">{members.length} of 11 members selected · Choose at least two mutual contacts.</p>
         {people.isPending && <p className="small">Loading eligible contacts…</p>}
         {people.isSuccess && !people.data.items.length && <p className="small">No eligible contacts. Follow each other first, or try another name.</p>}
