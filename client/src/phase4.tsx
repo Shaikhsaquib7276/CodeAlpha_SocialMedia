@@ -1,3 +1,5 @@
+import {useLocation} from "react-router-dom";
+import {ChatPushMute} from "./push";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Plus, Search, Users, X } from "lucide-react";
 import {
@@ -247,6 +249,7 @@ export function Groups({
   user: User;
   connected: boolean;
 }) {
+  const location=useLocation();
   const qc = useQueryClient(),
     [name, setName] = useState(""),
     [step,setStep]=useState<0|1|2>(0),
@@ -290,6 +293,7 @@ export function Groups({
     enabled: !!id,
     refetchInterval: connected ? false : 5000,
   });
+  useEffect(()=>{const chat=new URLSearchParams(location.search).get("chat");if(chat&&/^[a-f0-9]{24}$/.test(chat)){setId(chat);setText("");pending.current=null;}},[location.search]);
   const newest = messages.data?.pages[0]?.items[0]?.id;
   useEffect(() => {
     if (
@@ -396,6 +400,7 @@ export function Groups({
         <div className="cl-messages">
           {id ? (
             <>
+              {!messages.error&&<div className="cl-push-chatbar"><strong>{groups.data?.pages.flatMap(p=>p.items).find(g=>g.id===id)?.name??"Group conversation"}</strong><ChatPushMute key={id} userId={user.id} kind="group" id={id}/></div>}
               {messages.hasNextPage && (
                 <button onClick={() => messages.fetchNextPage()}>
                   Older messages
