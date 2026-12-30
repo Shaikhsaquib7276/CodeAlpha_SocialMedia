@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Plus, Search, Users, X } from "lucide-react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -248,6 +249,7 @@ export function Groups({
 }) {
   const qc = useQueryClient(),
     [name, setName] = useState(""),
+    [step,setStep]=useState<0|1|2>(0),
     [search, setSearch] = useState(""),
     [members, setMembers] = useState<User[]>([]),
     [id, setId] = useState(""),
@@ -264,6 +266,7 @@ export function Groups({
     queryFn: () =>
       api<{ items: User[] }>("/groups/eligible?q=" + encodeURIComponent(search)),
     staleTime: 0,
+    enabled:step===1,
   });
   const groups = useInfiniteQuery({
     queryKey: ["groups"],
@@ -320,82 +323,19 @@ export function Groups({
   }
   return (
     <section className="card contentcard">
-      <h2>Group conversations</h2>
-      <p className="small">
-        {connected ? "Live updates connected" : "Polling for new messages"} ·
-        Create with 3–12 mutually following accounts
-      </p>
-      <form
-        className="formstack"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (
-            await act(async () => {
-              const g = await api<{ id: string }>("/groups", "POST", {
-                name,
-                members: members.map((m) => m.id),
-              });
-              setId(g.id);
-              await qc.invalidateQueries({ queryKey: ["groups"] });
-            })
-          ) {
-            setName("");
-            setMembers([]);
-            setSearch("");
-            setText("");
-            pending.current = null;
-          }
-        }}
-      >
-        <label>
-          Group name
-          <input
-            className="field"
-            value={name}
-            maxLength={60}
-            required
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label>
-          Find members
-          <input
-            className="field"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
-        {people.data?.items
-          .filter(
-            (p) => p.id !== user.id && !members.some((m) => m.id === p.id),
-          )
-          .map((p) => (
-            <button
-              type="button"
-              key={p.id}
-              disabled={members.length >= 11}
-              onClick={() => setMembers((m) => [...m, p])}
-            >
-              Add {p.displayName}
-            </button>
-          ))}
-        {members.map((p) => (
-          <button
-            type="button"
-            key={p.id}
-            onClick={() => setMembers((m) => m.filter((x) => x.id !== p.id))}
-          >
-            Remove {p.displayName}
-          </button>
-        ))}
+      <div className="sectionhead"><h2><Users size={21}/> Groups</h2><button className="primary" onClick={()=>{setError("");setStep(1);}}><Plus size={18}/> New group</button></div>
+      <p className="small">{connected?"Live updates connected":"Polling for new messages"}</p>
+      {step!==0&&<div className="cl-group-wizard">
+        <div className="sectionhead"><button className="iconbtn" aria-label="Back" onClick={()=>{if(step===2)setStep(1);else{setStep(0);setError("");}}}><ArrowLeft size={20}/></button><div><h3>{step===1?"Select participants":"Name your group"}</h3><p className="small">Step {step} of 2 · {members.length} selected</p></div><button className="iconbtn" aria-label="Close group setup" onClick={()=>{setStep(0);setMembers([]);setName("");setSearch("");setError("");}}><X size={18}/></button></div>
+        {members.length>0&&<div className="cl-group-chips">{members.map(m=><button type="button" key={m.id} onClick={()=>setMembers(list=>list.filter(x=>x.id!==m.id))} aria-label={"Remove "+m.displayName}><span className="cl-chat-avatar">{m.displayName.charAt(0).toUpperCase()}</span>{m.displayName}<X size={14}/></button>)}</div>}
+        {step===1?<><label className="cl-group-search"><Search size={19}/><input className="field" placeholder="Find contacts" aria-label="Find members" value={search} maxLength={60} onChange={e=>setSearch(e.target.value)}/></label>
+          <p className="small">Select any 1–11 mutual contacts. You don't need to select everyone.</p>
+          <div className="cl-group-contacts">{people.data?.items.filter(p=>p.id!==user.id).map(p=>{const chosen=members.some(m=>m.id===p.id);return <button type="button" key={p.id} className={"cl-group-contact "+(chosen?"selected":"")} aria-label={(chosen?"Remove ":"Add ")+p.displayName} aria-pressed={chosen} disabled={!chosen&&members.length>=11} onClick={()=>setMembers(list=>chosen?list.filter(m=>m.id!==p.id):[...list,p])}><span className="cl-chat-avatar">{p.displayName.charAt(0).toUpperCase()}</span><span><strong>{p.displayName}</strong><small>@{p.username}</small></span><span className="cl-contact-check">{chosen&&<Check size={16}/>}</span></button>;})}
+          {people.isPending&&<p>Loading contacts…</p>}{people.isSuccess&&people.data.items.length===0&&<p>No eligible contacts. Search another name or follow each other.</p>}</div><button className="primary" disabled={!members.length} onClick={()=>setStep(2)}>Next <ArrowRight size={18}/></button></>
+        :<form className="formstack" onSubmit={async e=>{e.preventDefault();if(!members.length||!name.trim()||busy)return;if(await act(async()=>{const g=await api<{id:string}>("/groups","POST",{name:name.trim(),members:[...new Set(members.map(m=>m.id))]});setId(g.id);await qc.invalidateQueries({queryKey:["groups"]});})){setStep(0);setName("");setMembers([]);setSearch("");setText("");pending.current=null;}}}>
+          <label>Group name<input className="field" value={name} maxLength={60} required onChange={e=>setName(e.target.value)} placeholder="e.g. College friends"/></label><p className="small">You and {members.length} selected participant{members.length===1?"":"s"}</p><button className="primary" disabled={busy||!name.trim()||!members.length}><Check size={18}/>{busy?"Creating…":"Create group"}</button></form>}
         {error&&<p className="error" role="alert">{error}</p>}
-        <p className="small">{members.length} of 11 members selected · Choose at least two mutual contacts.</p>
-        {people.isPending && <p className="small">Loading eligible contacts…</p>}
-        {people.isSuccess && !people.data.items.length && <p className="small">No eligible contacts. Follow each other first, or try another name.</p>}
-        <button className="primary" disabled={busy || !name.trim() || members.length < 2}>
-          Create group
-        </button>
-      </form>
+      </div>}
       {managed && (
         <GroupManagement
           key={managed}
