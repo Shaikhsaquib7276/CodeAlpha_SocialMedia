@@ -53,11 +53,37 @@ export async function putMedia(kind: Kind, id: string, data: Buffer | string) {
         format:s.ext, overwrite:false, timeout:120000 },
     );
     if (result.public_id !== publicId(kind,id) || result.type !== "authenticated" ||
-        result.resource_type !== s.resource || result.format !== s.ext)
-      throw new Error("Unexpected upload response");
+        result.resource_type !== s.resource || result.format !== s.ext) {
+      console.error("Cloudinary upload response mismatch", {
+        kind, idMatches:result.public_id===publicId(kind,id),
+        authenticated:result.type==="authenticated",
+        resourceMatches:result.resource_type===s.resource, formatMatches:result.format===s.ext
+      });
+      throw new HttpError(502,"Cloudinary returned unexpected asset details. Check the signed upload configuration.");
+    }
   } catch (err) {
-    console.error("Cloudinary media upload failed:", kind, (err as {http_code?:number})?.http_code ?? "unknown");
-    throw new HttpError(502, "Cloud media upload failed. Check storage configuration and quota.");
+    if (err instanceof HttpError) throw err;
+    const failure = err as {http_code?:number|string; code?:string; message?:string; error?:{http_code?:number;message?:string}};
+    const status = Number(failure?.http_code ?? failure?.error?.http_code) || 0;
+    const detail = String(failure?.message ?? failure?.error?.message ?? "");
+    // Classify errors without logging raw provider messages, signatures or credentials.
+    const reason = status===401 || /invalid signature|invalid api key|unknown api key|invalid credentials/i.test(detail)
+      ? "credentials" : /cloud.name.*(not found|invalid|unknown)|unknown cloud/i.test(detail) ? "cloud-name"
+      : /quota|credit|usage limit|account limit|storage limit|maximum file size|file size too large/i.test(detail) || status===413 || status===420 || status===429 ? "quota-or-limit"
+      : status===403 ? "access-denied"
+      : /timeout|timed out|ECONNRESET|ENOTFOUND|ETIMEDOUT/i.test(detail+" "+failure?.code) ? "network"
+      : status===400 ? "upload-parameters" : "upstream";
+    console.error("Cloudinary media upload failed:", {kind,status:status||"unknown",reason});
+    const guidance:Record<string,string> = {
+      credentials:"Cloudinary rejected the API credentials or signature. Check the API key, secret and cloud name.",
+      "cloud-name":"Cloudinary cloud name was rejected. Copy CLOUDINARY_URL from your Cloudinary Console.",
+      "quota-or-limit":"Cloudinary upload or account limit reached. Check usage and file size in your Cloudinary Console.",
+      "access-denied":"Cloudinary denied access. Check API key permissions and product environment settings.",
+      network:"Cloudinary connection failed or timed out. Retry the upload.",
+      "upload-parameters":"Cloudinary rejected the upload parameters. Check signed upload and asset settings.",
+      upstream:"Cloudinary upload failed. Check Render logs for the provider status and reason."
+    };
+    throw new HttpError(502,guidance[reason]);
   }
 }
 export async function removeMedia(kind: Kind, id: string) {
