@@ -27,6 +27,10 @@ export function useRealtime(userId: string) {
       void client.invalidateQueries({ queryKey: ["groups"] });
       void client.invalidateQueries({ queryKey: ["groupMessages"] });
     });
+    socket.on("call:changed",(id:string)=>{
+      void client.invalidateQueries({queryKey:["calls","incoming"]});
+      window.dispatchEvent(new CustomEvent("cl:call-changed",{detail:id}));
+    });
     socket.on("disconnect", () => setConnected(false));
     socket.on("connect_error", () => setConnected(false));
     socket.on("refresh", () => {
