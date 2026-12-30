@@ -25,6 +25,7 @@ export function useRealtime(userId: string) {
     socket.on("connect", () => {
       setConnected(true);
       void client.invalidateQueries({ queryKey: ["conversations"] });
+      void client.invalidateQueries({ queryKey: ["pushUnread"] });
       void client.invalidateQueries({ queryKey: ["messages"] });
       void client.invalidateQueries({ queryKey: ["notifications"] });
       void client.invalidateQueries({ queryKey: ["calls", "incoming"] });
@@ -40,6 +41,7 @@ export function useRealtime(userId: string) {
     socket.on("refresh", () => {
       for (const key of [
         "conversations",
+        "pushUnread",
         "messages",
         "notifications",
         "calls",
