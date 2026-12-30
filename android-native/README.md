@@ -1,0 +1,6 @@
+# ConnectLoop native Android — phase 1 prototype
+Native Kotlin / Jetpack Compose, no WebView or TWA. Connects to the existing HTTPS API with in-memory session cookies and CSRF. Separate application ID so the old APK can coexist. Open android-native in Android Studio with JDK 17, SDK 36 and Gradle 8.11.1 (install Gradle locally or use CI; wrapper not yet included).
+Build: gradle :app:assembleDebug :app:lintDebug
+Implemented initial UI/API paths: email login, register, forgot-password request, feed/text posts/likes, people search, direct chat list, text send/read display, private seen update on inbox open, profile display and logout. Manual refresh only; first page only. Sessions are deliberately in-memory and are lost on process death.
+Not implemented: Google OAuth native exchange, live socket updates, FCM, calls, media rendering/upload, group chat, persistent encrypted session, offline caching, full accessibility, pagination, device testing, release signing. Existing backend only has direct conversations; groups need backend changes. No production server code changed.
+CI builds a debug APK, not a production release. Do not claim runtime verification from compilation alone.
