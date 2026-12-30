@@ -35,7 +35,7 @@ type CallState = Call & {
   candidates?: RTCIceCandidateInit[];
 };
 type Conversation = { id: string; other: User; updatedAt: string };
-type Selected = { call: Call; clientId: string };
+type Selected = { call: Call; clientId: string; peer?:User };
 const msg = (e: unknown) =>
   e instanceof Error ? e.message : "Call request failed.";
 const label = (s: Status) =>
@@ -86,7 +86,7 @@ function ActiveCall({
   selected: Selected;
   onDone: () => void;
 }) {
-  const { call, clientId } = selected;
+  const { call, clientId, peer } = selected;
   const localEl = useRef<HTMLVideoElement>(null),
     remoteEl = useRef<HTMLVideoElement>(null),
     remoteAudio = useRef<HTMLAudioElement>(null),
@@ -443,7 +443,9 @@ function ActiveCall({
   const terminal = status !== "ringing" && status !== "accepted",
     ready = connection === "connected";
   return (
-    <section className="card contentcard cl8-call">
+    <section className={"card contentcard cl8-call cl-call-screen "+(call.kind==="audio"?"cl-call-audio":"cl-call-video")}>
+      <div className="cl-call-avatar">{peer?.displayName.charAt(0).toUpperCase()??(call.kind==="audio"?"☎":"▣")}</div>
+      {peer&&<h1 className="cl-call-name">{peer.displayName}</h1>}
       <h2>
         {call.direction === "outgoing" ? "Outgoing" : "Incoming"} {call.kind}{" "}
         call
@@ -524,7 +526,7 @@ function ActiveCall({
 export function CallsPage() {
   const qc = useQueryClient(),
     incoming = useIncoming(),
-    [params] = useSearchParams();
+    [params,setParams] = useSearchParams();
   const [chosen, setChosen] = useState(params.get("conversation") ?? ""),
     [selected, setSelected] = useState<Selected | null>(null),
     [busy, setBusy] = useState(false),
@@ -575,7 +577,7 @@ export function CallsPage() {
         kind,
         clientId: a.clientId,
       });
-      setSelected({ call, clientId: a.clientId });
+      setSelected({ call, clientId: a.clientId, peer:list.data?.pages.flatMap(p=>p.items).find(c=>c.id===chosen)?.other });
       attempt.current = null;
     } catch (e) {
       setError(msg(e));
@@ -600,7 +602,7 @@ export function CallsPage() {
       const call = await api<Call>("/calls/" + item.id + "/accept", "PUT", {
         clientId: a.clientId,
       });
-      setSelected({ call, clientId: a.clientId });
+      setSelected({ call, clientId: a.clientId,peer:item.caller });
       acceptAttempt.current = null;
       await qc.invalidateQueries({ queryKey: incomingKey });
     } catch (e) {
@@ -621,6 +623,15 @@ export function CallsPage() {
       setBusy(false);
     }
   }
+  const autoStarted=useRef("");
+  useEffect(()=>{
+    const conversation=params.get("conversation"),kind=params.get("kind");
+    if(!conversation||chosen!==conversation||busy||selected||!["audio","video"].includes(kind??""))return;
+    const key=conversation+":"+kind;if(autoStarted.current===key)return;
+    autoStarted.current=key;
+    setParams({conversation},{replace:true});
+    void start(kind as Kind);
+  },[params,chosen,busy,selected]);
   if (selected)
     return (
       <ActiveCall
