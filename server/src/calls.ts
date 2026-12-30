@@ -7,6 +7,7 @@ import { auth, wrap, me, oid, objectId, HttpError, safeUser } from "./http.js";
 import { Conversation, User, Follow, Block } from "./models.js";
 import { config } from "./config.js";
 import { signal } from "./realtime.js";
+import {pushToUser} from "./push.js";
 import {
   RING_MS,
   LEASE_MS,
@@ -295,6 +296,7 @@ callsRouter.post(
       });
       res.status(201).json(view(c, viewer));
       void signal(String(other), String(c._id));
+      void pushToUser(String(other),d.kind,"/calls",String(viewer));
     } catch (e: any) {
       if (e.code === 11000)
         throw new HttpError(
