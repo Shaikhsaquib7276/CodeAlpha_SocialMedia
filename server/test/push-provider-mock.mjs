@@ -20,10 +20,12 @@ globalThis.fetch=async (input,init)=>{
   assert.equal(init.headers.Authorization,"Bearer ci-fcm-access-token");
   const {message}=JSON.parse(init.body);
   assert.match(message.token,/^ci-token-/);
-  assert.equal(message.webpush.notification.title,"ConnectLoop");
+  assert.equal(typeof message.webpush.notification.title,"string");
+  assert.equal(typeof message.webpush.notification.silent,"boolean");
+  assert.match(message.webpush.notification.tag,/^cl-/);
   assert.ok(message.webpush.fcm_options.link.startsWith("https://connectloop-ci.onrender.com/"));
   // Store only synthetic event type and generic text, not token or credentials.
-  await appendFile(process.env.CI_PUSH_LOG,JSON.stringify({kind:message.data.kind,body:message.webpush.notification.body,link:message.webpush.fcm_options.link,ttl:message.webpush.headers.TTL})+"\n");
+  await appendFile(process.env.CI_PUSH_LOG,JSON.stringify({kind:message.data.kind,title:message.webpush.notification.title,body:message.webpush.notification.body,link:message.webpush.fcm_options.link,ttl:message.webpush.headers.TTL,tag:message.webpush.notification.tag,silent:message.webpush.notification.silent,icon:message.webpush.notification.icon})+"\n");
   return Response.json({name:"projects/connectloop-ci/messages/ci"});
  }
  return original(input,init);
