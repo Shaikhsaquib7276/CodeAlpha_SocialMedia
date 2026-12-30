@@ -7,6 +7,7 @@ import {
 import { api, uploadImage, type User, type Page } from "./api";
 import "./phase4.css";
 import { GroupManagement } from "./phase9";
+import { LinkedText, MediaGallery } from "./media-ui";
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "Request failed";
 type Story = {
@@ -264,7 +265,7 @@ export function Groups({
   const people = useQuery({
     queryKey: ["groupPeople", search],
     queryFn: () =>
-      api<{ items: User[] }>("/users?q=" + encodeURIComponent(search)),
+      api<{ items: User[] }>("/groups/eligible?q=" + encodeURIComponent(search)),
     enabled: search.trim().length >= 2,
   });
   const groups = useInfiniteQuery({
@@ -390,7 +391,10 @@ export function Groups({
             Remove {p.displayName}
           </button>
         ))}
-        <button className="primary" disabled={busy || members.length < 2}>
+        <p className="small">{members.length} of 11 members selected · Choose at least two mutual contacts.</p>
+        {people.isPending && <p className="small">Loading eligible contacts…</p>}
+        {people.isSuccess && !people.data.items.length && <p className="small">No eligible contacts. Follow each other first, or try another name.</p>}
+        <button className="primary" disabled={busy || !name.trim() || members.length < 2}>
           Create group
         </button>
       </form>
@@ -472,7 +476,7 @@ export function Groups({
                         key={m.id}
                       >
                         <strong>{m.sender}</strong>
-                        <p>{m.text}</p>
+                        <p><LinkedText text={m.text}/></p>
                         <small>
                           {new Date(m.createdAt).toLocaleTimeString()} · Read by{" "}
                           {m.readBy}
