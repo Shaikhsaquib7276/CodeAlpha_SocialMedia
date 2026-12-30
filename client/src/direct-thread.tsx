@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -157,7 +157,9 @@ export function DirectThread({
   const inputRef = useRef<HTMLInputElement>(null),
     lastTyped = useRef(0),
     threadRef = useRef<HTMLDivElement>(null),
-    seenNewest = useRef(""),
+    threadContent = useRef<HTMLDivElement>(null),
+    pinnedBottom = useRef(true),
+    scrollSnapshot = useRef<{newest:string;oldest:string;height:number}|null>(null),
     activityClient = useRef<string | null>(null),
     pending = useRef<{
       clientId: string;
@@ -212,8 +214,31 @@ export function DirectThread({
       }).catch(() => {});
     };
   }, [id, share, q.isError]);
-  const newestId=q.data?.pages[0]?.items[0]?.id;
-  useEffect(()=>{if(newestId && seenNewest.current!==newestId){seenNewest.current=newestId;const el=threadRef.current;if(el)el.scrollTop=el.scrollHeight;}},[newestId]);
+  const ordered = q.data?.pages.flatMap(p=>p.items).reverse() ?? [];
+  const newestId = ordered.at(-1)?.id ?? "";
+  const oldestId = ordered[0]?.id ?? "";
+  // Only scroll the message viewport, never the surrounding page. When
+  // fetching older messages, keep the reader's position instead of jumping.
+  useLayoutEffect(()=>{
+    const el=threadRef.current;
+    if(!el)return;
+    const prev=scrollSnapshot.current;
+    if(!prev || pinnedBottom.current)el.scrollTop=el.scrollHeight;
+    else if(oldestId!==prev.oldest && newestId===prev.newest)
+      el.scrollTop+=Math.max(0,el.scrollHeight-prev.height);
+    scrollSnapshot.current={newest:newestId,oldest:oldestId,height:el.scrollHeight};
+  },[newestId,oldestId]);
+  useEffect(()=>{
+    const el=threadRef.current, content=threadContent.current;
+    if(!el||!content||typeof ResizeObserver==="undefined")return;
+    const observer=new ResizeObserver(()=>{
+      if(pinnedBottom.current)el.scrollTop=el.scrollHeight;
+      if(scrollSnapshot.current)scrollSnapshot.current.height=el.scrollHeight;
+    });
+    observer.observe(content);
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[]);
   const latest = q.data?.pages
     .flatMap((p) => p.items)
     .find((m) => m.senderId !== user.id && !m.deleted);
@@ -249,6 +274,7 @@ export function DirectThread({
         ...(draft.imageId ? { imageId: draft.imageId } : {}),
       });
       pending.current = null;
+      pinnedBottom.current=true;
       setText("");
       setFile(null);
       lastTyped.current = 0;
@@ -289,34 +315,18 @@ export function DirectThread({
           Share my activity in this chat
         </label>
       </div>
-      {activityError && (
-        <p className="error" role="alert">
-          {activityError}
-        </p>
-      )}
-      {q.hasNextPage && (
-        <button
-          disabled={q.isFetchingNextPage}
-          onClick={() => void q.fetchNextPage()}
-        >
-          Older messages
-        </button>
-      )}
-      {q.isPending && <p>Loading…</p>}
-      {q.isError ? (
-        <p className="error" role="alert">
-          {err(q.error)}
-        </p>
-      ) : (
-        <div ref={threadRef} className="cl-thread" aria-live="polite">
-          {q.data?.pages
-            .flatMap((p) => p.items)
-            .reverse()
-            .map((m) => (
-              <Bubble key={m.id} m={m} user={user} id={id} />
-            ))}
+      <div ref={threadRef} className="cl-thread" aria-live="polite" onScroll={e=>{
+        const el=e.currentTarget;
+        pinnedBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;
+      }}>
+        <div ref={threadContent} className="cl-thread-content">
+          {activityError&&<p className="error" role="alert">{activityError}</p>}
+          {q.hasNextPage&&<button className="cl-older-messages" disabled={q.isFetchingNextPage} onClick={()=>void q.fetchNextPage()}>Older messages</button>}
+          {q.isPending&&<p>Loading…</p>}
+          {q.isError?<p className="error" role="alert">{err(q.error)}</p>:ordered.map(m=><Bubble key={m.id} m={m} user={user} id={id}/>)}
         </div>
-      )}
+      </div>
+      <div className="cl-chat-bottom">
       <button
         className="follow cl6-read"
         disabled={!canRead || q.isError}
@@ -394,6 +404,7 @@ export function DirectThread({
           {error}
         </p>
       )}
+      </div>
     </div>
   );
 }

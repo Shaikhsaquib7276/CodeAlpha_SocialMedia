@@ -160,6 +160,39 @@ try {
   await p.getByRole("button",{name:"Preview Chat image"}).click();
   await p.locator("dialog[open]").waitFor();
   await p.getByRole("button",{name:"Close preview"}).click();
+  // A received image/message must grow only the internal scrolling list.
+  async function chatBounds(){
+    return p.evaluate(()=>{
+      const head=document.querySelector(".cl-chat-top").getBoundingClientRect();
+      const compose=document.querySelector(".cl-chat-compose").getBoundingClientRect();
+      const thread=document.querySelector(".cl-thread");
+      const bounds=thread.getBoundingClientRect();
+      return {header:head.top,composer:compose.top,composerBottom:compose.bottom,threadTop:bounds.top,threadHeight:bounds.height,scrollY:window.scrollY,
+        innerScrollable:thread.scrollHeight>thread.clientHeight,atBottom:thread.scrollHeight-thread.clientHeight-thread.scrollTop<8};
+    });
+  }
+  function stableBounds(before,after){
+    for(const key of ["header","composer","composerBottom","threadTop","threadHeight","scrollY"])
+      assert.ok(Math.abs(before[key]-after[key])<2,key+" shifted: "+JSON.stringify({before,after}));
+  }
+  const incomingImage=await b.api("POST","/media",png,201,{"Content-Type":"image/png"});
+  await p.locator(".cl-thread").evaluate(el=>{el.scrollTop=el.scrollHeight});
+  const before=await chatBounds();
+  for(let i=0;i<8;i++)await b.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:"Incoming layout test "+i+" ".repeat(1)+"Long text in a message. ".repeat(6)},201);
+  await b.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:"Incoming layout photo",imageId:incomingImage.id},201);
+  await p.getByText("Incoming layout photo",{exact:true}).waitFor({timeout:30000});
+  await p.locator(".cl-bubble").filter({hasText:"Incoming layout photo"}).locator("img").waitFor();
+  await p.waitForFunction(()=>{const el=document.querySelector(".cl-thread");return el.scrollHeight-el.clientHeight-el.scrollTop<8;});
+  const after=await chatBounds();
+  assert.ok(after.innerScrollable,"Message list must scroll internally");
+  assert.ok(after.atBottom,"Newest message visible");
+  stableBounds(before,after);
+  await p.locator(".cl-thread").evaluate(el=>{el.scrollTop=0;});
+  await b.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:"While reading old messages"},201);
+  await p.getByText("While reading old messages",{exact:true}).waitFor({state:"attached",timeout:30000});
+  assert.ok(await p.locator(".cl-thread").evaluate(el=>el.scrollTop<10),"Reading older messages must not jump to bottom");
+  stableBounds(after,await chatBounds());
+  console.log("Mobile incoming text/image layout, pinned composer and scroll retention passed.");
   assert.equal(await p.getByRole("link",{name:shared,exact:true}).getAttribute("href"),"/posts/"+photoPost.id);
   await p.getByRole("link",{name:shared,exact:true}).click();
   await p.getByText("Share this post",{exact:true}).waitFor();

@@ -17,7 +17,8 @@ export function useRealtime(userId: string) {
   useEffect(() => {
     const socket = io({
       auth: { csrf: currentToken() },
-      transports: ["websocket", "polling"],
+      // Start with HTTP polling and upgrade to WebSocket when supported.
+      transports: ["polling", "websocket"],
     });
     socket.on("connect", () => {
       setConnected(true);
@@ -283,7 +284,7 @@ export function Messages({
           )}
         </div>
         {id ? (
-          <div>
+          <div className="cl-chat-pane">
             <div className="cl-chat-top">
               <Link className="cl-chat-back" to="/messages" aria-label="Back to conversations"><ArrowLeft size={22}/></Link>
               <span className="cl-chat-avatar">{peer?.displayName.charAt(0).toUpperCase()??"?"}</span>
