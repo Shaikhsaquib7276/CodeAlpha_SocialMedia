@@ -313,7 +313,7 @@ phase4.post(
     const d = z
       .object({
         name: z.string().trim().min(1).max(60),
-        members: z.array(objectId).min(2).max(11),
+        members: z.array(objectId).min(1).max(11),
       })
       .strict()
       .parse(req.body);
@@ -321,10 +321,10 @@ phase4.post(
       members = [
         ...new Set([String(viewer), ...d.members.map((x) => String(oid(x)))]),
       ].map(oid);
-    if (members.length < 3 || !(await groupAllowed(members, viewer)))
+    if (members.length < 2 || !(await groupAllowed(members, viewer)))
       throw new HttpError(
         400,
-        "Select at least two distinct eligible accounts.",
+        "Select at least one eligible contact other than yourself.",
       );
     const others = members.filter((id) => !same(id, viewer));
     const mutual = await Follow.countDocuments({
