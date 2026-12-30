@@ -7,6 +7,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +86,21 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     var thread by remember { mutableStateOf<JSONObject?>(null) }
     var draft by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
+    var commentPost by remember { mutableStateOf<JSONObject?>(null) }
+    var comments by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var commentText by remember { mutableStateOf("") }
+    var editingPost by remember { mutableStateOf<JSONObject?>(null) }
+    var deletePost by remember { mutableStateOf<JSONObject?>(null) }
+    var visibility by remember { mutableStateOf("public") }
+    var feedMode by remember { mutableStateOf("discover") }
+    var nextCursor by remember { mutableStateOf<String?>(null) }
+    var photo by remember { mutableStateOf<Uri?>(null) }
+    var editProfile by remember { mutableStateOf(false) }
+    var profileName by remember { mutableStateOf("") }
+    var profileBio by remember { mutableStateOf("") }
+    var privateProfile by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { photo = it }
     val listState = rememberLazyListState()
     LaunchedEffect(thread?.optString("id"), rows.size) { if (thread != null && rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex) }
     fun run(block: suspend () -> Unit) {
@@ -97,14 +121,43 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
         val id = thread?.optString("id")
         rows = when {
             id != null -> api.request("/conversations/$id/messages").items().reversed()
-            tab == "Feed" -> api.request("/feed").items()
+            tab == "Feed" -> api.request("/feed?mode=$feedMode").let { nextCursor = it.optString("nextCursor").takeIf { v -> v.isNotBlank() && v != "null" }; it.items() }
             tab == "Chats" -> api.request("/conversations").items()
             tab == "People" -> api.request("/users?q=" + java.net.URLEncoder.encode(query, "UTF-8")).items()
             else -> emptyList()
         }
     }
-    BackHandler(enabled = thread != null && !busy) { thread = null; draft = ""; rows = emptyList(); run { load() } }
+    BackHandler(enabled = thread != null && !busy) { thread = null; draft = ""; photo = null; editingPost = null; rows = emptyList(); run { load() } }
     LaunchedEffect(Unit) { run { try { user = api.session().optJSONObject("user"); if (user != null) load() } finally { starting = false } } }
+    // Foreground-only polling is a temporary fallback until Socket.IO is integrated.
+    LaunchedEffect(user?.optString("id"), tab, thread?.optString("id"), busy) {
+        if (user != null && !busy && tab == "Chats") {
+            while (true) {
+                delay(5000)
+                if (!busy) run { load() }
+            }
+        }
+    }
+    if (commentPost != null) AlertDialog(onDismissRequest = { if (!busy) commentPost = null }, title = { Text("Comments") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.heightIn(max = 240.dp)) { items(comments) { c -> Text((c.optJSONObject("author")?.optString("displayName") ?: "") + ": " + c.optString("text"), Modifier.padding(vertical = 6.dp)) } }
+            OutlinedTextField(commentText, { commentText = it }, label = { Text("Write a comment") })
+        }
+    }, confirmButton = { TextButton(enabled = !busy && commentText.isNotBlank() && commentText.length <= 500, onClick = { run {
+        val id = commentPost?.getString("id") ?: return@run
+        api.request("/posts/$id/comments", "POST", json("text" to commentText.trim()))
+        commentText = ""; comments = api.request("/posts/$id/comments").items(); load()
+    } }) { Text("Send") } }, dismissButton = { TextButton(enabled = !busy, onClick = { commentPost = null }) { Text("Close") } })
+    if (deletePost != null) AlertDialog(onDismissRequest = { if (!busy) deletePost = null }, title = { Text("Delete post?") }, text = { Text("This removes your post from ConnectLoop.") }, confirmButton = { TextButton(enabled = !busy, onClick = { run { api.request("/posts/" + deletePost!!.getString("id"), "DELETE"); deletePost = null; load() } }) { Text("Delete") } }, dismissButton = { TextButton(enabled = !busy, onClick = { deletePost = null }) { Text("Cancel") } })
+    if (editProfile) AlertDialog(onDismissRequest = { if (!busy) editProfile = false }, title = { Text("Edit profile") }, text = {
+        Column {
+            OutlinedTextField(profileName, { profileName = it }, label = { Text("Display name") })
+            OutlinedTextField(profileBio, { profileBio = it }, label = { Text("Bio") })
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Private account", Modifier.weight(1f)); Switch(privateProfile, { privateProfile = it }) }
+        }
+    }, confirmButton = { TextButton(enabled = !busy && profileName.isNotBlank() && profileName.length <= 60 && profileBio.length <= 300, onClick = { run {
+        user = api.request("/auth/profile", "PATCH", json("displayName" to profileName.trim(), "bio" to profileBio.trim(), "privateAccount" to privateProfile)).optJSONObject("user"); editProfile = false
+    } }) { Text("Save") } }, dismissButton = { TextButton(enabled = !busy, onClick = { editProfile = false }) { Text("Cancel") } })
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -166,7 +219,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (thread != null) {
-                        IconButton(enabled = !busy, onClick = { thread = null; rows = emptyList(); draft = ""; run { load() } }) { Icon(Icons.Default.ArrowBack, "Back to chats") }
+                        IconButton(enabled = !busy, onClick = { thread = null; rows = emptyList(); draft = ""; photo = null; editingPost = null; run { load() } }) { Icon(Icons.Default.ArrowBack, "Back to chats") }
                         LoopAvatar(thread?.optJSONObject("other")?.optString("displayName").orEmpty(), 40)
                         Spacer(Modifier.width(10.dp))
                     }
@@ -186,12 +239,16 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                             Text(user!!.optString("bio"))
                         }
                     }
+                    Button(enabled = !busy, onClick = { profileName = user!!.optString("displayName"); profileBio = user!!.optString("bio"); privateProfile = user!!.optBoolean("privateAccount"); editProfile = true }) { Text("Edit profile") }
                     Text("Appearance", fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("System", "Light", "Dark").forEach { choice -> FilterChip(selected = appearance == choice, onClick = { onAppearance(choice) }, label = { Text(choice) }) }
                     }
-                    Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); user = null; rows = emptyList(); draft = ""; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
+                    Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); user = null; rows = emptyList(); draft = ""; photo = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
                 } else {
+                    if (tab == "Feed" && thread == null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("discover" to "For you", "following" to "Following", "saved" to "Saved").forEach { (value, label) -> FilterChip(selected = feedMode == value, enabled = !busy, onClick = { feedMode = value; run { load() } }, label = { Text(label) }) }
+                    }
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                         if (rows.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text(if (busy) "Loading…" else "Nothing to show yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                         items(rows) { item ->
@@ -201,6 +258,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                                     Surface(shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp), color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) { Column(Modifier.widthIn(max = 280.dp).padding(12.dp)) {
                                         Text(if (item.optBoolean("deleted")) "Message removed" else item.optString("text").ifBlank { if (item.optBoolean("hasImage")) "[Image]" else "" })
+                                        if (item.optBoolean("hasImage") && !item.optBoolean("deleted")) RemoteImage(api, "/conversations/" + currentThread.getString("id") + "/messages/" + item.getString("id") + "/image")
                                         Text(item.optString("createdAt").substringAfter("T", "").take(5) + if (mine && !item.optBoolean("deleted")) (if (item.optBoolean("read")) " · Seen" else " · Sent") else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End))
                                     } }
                                 }
@@ -210,8 +268,20 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                         "Feed" -> {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { LoopAvatar(item.optJSONObject("author")?.optString("displayName").orEmpty(), 40); Column { Text(item.optJSONObject("author")?.optString("displayName").orEmpty(), fontWeight = FontWeight.Bold); Text("@" + item.optJSONObject("author")?.optString("username").orEmpty(), style = MaterialTheme.typography.labelSmall) } }
                                             Text(item.optString("text"))
-                                            if ((item.optJSONArray("mediaIds")?.length() ?: 0) > 0 || item.optBoolean("hasVideo")) Text("Media preview not yet supported")
+                                            val media = item.optJSONArray("mediaIds")
+                                            if (media != null) for (index in 0 until media.length()) {
+                                                RemoteImage(api, "/posts/" + item.getString("id") + "/media/" + media.getString(index))
+                                            }
+                                            if (item.optBoolean("hasVideo")) Text("Video playback pending")
                                             TextButton(enabled = !busy, onClick = { run { api.request("/posts/" + item.getString("id") + "/likes", if (item.optBoolean("liked")) "DELETE" else "PUT"); load() } }) { Text((if (item.optBoolean("liked")) "Unlike" else "Like") + " · " + item.optInt("likes")) }
+                                            Row {
+                                                TextButton(enabled = !busy, onClick = { run { comments = api.request("/posts/" + item.getString("id") + "/comments").items(); commentText = ""; commentPost = item } }) { Text("Comments · " + item.optInt("comments")) }
+                                                TextButton(enabled = !busy, onClick = { run { api.request("/posts/" + item.getString("id") + "/bookmarks", if (item.optBoolean("saved")) "DELETE" else "PUT"); load() } }) { Text(if (item.optBoolean("saved")) "Unsave" else "Save") }
+                                            }
+                                            if (item.optJSONObject("author")?.optString("id") == user?.optString("id")) Row {
+                                                TextButton(enabled = !busy, onClick = { editingPost = item; draft = item.optString("text"); visibility = item.optString("visibility", "public"); photo = null }) { Text("Edit") }
+                                                TextButton(enabled = !busy, onClick = { deletePost = item }) { Text("Delete") }
+                                            }
                                         }
                                         "Chats" -> {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { LoopAvatar(item.optJSONObject("other")?.optString("displayName").orEmpty(), 48); Text(item.optJSONObject("other")?.optString("displayName").orEmpty(), modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold); if (item.optInt("unread") > 0) Badge { Text(item.optInt("unread").toString()) } }
@@ -221,6 +291,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                         "People" -> {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { LoopAvatar(item.optString("displayName"), 44); Text(item.optString("displayName"), fontWeight = FontWeight.Bold) }
                                             Text("@" + item.optString("username"))
+                                            TextButton(enabled = !busy, onClick = { run { api.request("/users/" + item.getString("id") + "/follow", if (item.optString("followStatus") in listOf("accepted","pending")) "DELETE" else "PUT"); load() } }) { Text(when(item.optString("followStatus")) { "accepted" -> "Unfollow"; "pending" -> "Cancel request"; else -> "Follow" }) }
                                             TextButton(enabled = !busy, onClick = { run { val c = api.request("/conversations", "POST", json("userId" to item.getString("id"))); thread = json("id" to c.getString("id"), "other" to item); tab = "Chats"; rows = emptyList(); load() } }) { Text("Message") }
                                         }
                                     }
@@ -228,16 +299,39 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                             }
                         }
                     }
+                    if (tab == "Feed" && thread == null && nextCursor != null) TextButton(enabled = !busy, onClick = { run {
+                        val page = api.request("/feed?mode=$feedMode&cursor=" + java.net.URLEncoder.encode(nextCursor!!, "UTF-8"))
+                        rows = (rows + page.items()).distinctBy { it.optString("id") }; nextCursor = page.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
+                    } }) { Text("Load more") }
                     if (thread != null || tab == "Feed") {
+                        if (thread == null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("public", "followers", "only-me").forEach { v -> FilterChip(selected = visibility == v, enabled = !busy, onClick = { visibility = v }, label = { Text(v) }) }
+                            }
+                            if (editingPost != null) TextButton(enabled = !busy, onClick = { editingPost = null; draft = ""; photo = null }) { Text("Cancel editing") }
+                        }
+                        if (editingPost == null || thread != null) Row {
+                            TextButton(enabled = !busy, onClick = { picker.launch("image/*") }) { Text(if (photo == null) "Attach image" else "Change image") }
+                            if (photo != null) TextButton(enabled = !busy, onClick = { photo = null }) { Text("Remove image") }
+                        }
                         OutlinedTextField(draft, { draft = it }, label = { Text(if (thread != null) "Message" else "Write a post") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), maxLines = 4)
-                        Button(enabled = !busy && draft.isNotBlank() && draft.length <= 2000, onClick = {
+                        Button(enabled = !busy && (draft.isNotBlank() || photo != null) && draft.length <= 2000, onClick = {
                             run {
                                 val id = thread?.optString("id")
-                                if (id != null) api.request("/conversations/$id/messages", "POST", json("clientId" to UUID.randomUUID().toString(), "text" to draft.trim()))
-                                else api.request("/posts", "POST", json("text" to draft.trim(), "visibility" to "public"))
-                                draft = ""; load()
+                                val imageId = photo?.let { api.uploadImage(context, it) }
+                                if (id != null) {
+                                    val payload = json("clientId" to UUID.randomUUID().toString(), "text" to draft.trim())
+                                    imageId?.let { payload.put("imageId", it) }
+                                    api.request("/conversations/$id/messages", "POST", payload)
+                                } else {
+                                    val payload = json("text" to draft.trim(), "visibility" to visibility)
+                                    val edit = editingPost
+                                    if (edit != null) api.request("/posts/" + edit.getString("id"), "PATCH", payload)
+                                    else { imageId?.let { payload.put("mediaIds", org.json.JSONArray().put(it)) }; api.request("/posts", "POST", payload) }
+                                }
+                                draft = ""; photo = null; editingPost = null; load()
                             }
-                        }) { Text(if (thread != null) "Send" else "Post publicly") }
+                        }) { Text(if (thread != null) "Send" else if (editingPost != null) "Save changes" else "Publish post") }
                     }
                 }
             }
@@ -247,7 +341,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     val destinations = listOf("Feed" to Icons.Default.Home, "Chats" to Icons.Default.Email, "People" to Icons.Default.Search, "Profile" to Icons.Default.Person)
                     destinations.forEach { (target, image) ->
                         NavigationBarItem(selected = tab == target, enabled = !busy, onClick = {
-                            if (tab != target) { tab = target; rows = emptyList(); draft = ""; run { load() } }
+                            if (tab != target) { tab = target; rows = emptyList(); draft = ""; photo = null; editingPost = null; run { load() } }
                         }, icon = { Icon(image, contentDescription = target) }, label = { Text(target) })
                     }
                 }
@@ -262,4 +356,11 @@ private fun LoopAvatar(name: String, size: Int) {
     Box(Modifier.size(size.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
         Text(initials, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, style = if (size >= 70) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
     }
+}
+
+@Composable
+private fun RemoteImage(api: Api, path: String) {
+    var bitmap by remember(path) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(path) { try { bitmap = api.image(path) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+    bitmap?.let { Image(it.asImageBitmap(), contentDescription = "Attached image", modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp), contentScale = ContentScale.Fit) }
 }

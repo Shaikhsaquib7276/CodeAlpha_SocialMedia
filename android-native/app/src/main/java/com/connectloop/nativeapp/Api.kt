@@ -43,6 +43,33 @@ class Api(context: Context) {
                 data
             }
         }
+    suspend fun uploadImage(context: android.content.Context, uri: android.net.Uri): String = withContext(Dispatchers.IO) {
+        val type = context.contentResolver.getType(uri)
+        require(type in listOf("image/jpeg", "image/png", "image/webp")) { "Choose JPEG, PNG or WebP." }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) { val n = input.read(buffer); if (n < 0) break; total += n; require(total <= 8 * 1024 * 1024) { "Image exceeds 8 MB." }; output.write(buffer, 0, n) }
+            output.toByteArray()
+        } ?: error("Cannot open image.")
+        val request = Request.Builder().url("https://connectloop.onrender.com/api/v1/media")
+            .header("X-CSRF-Token", csrf).post(bytes.toRequestBody(type!!.toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val data = JSONObject(response.body?.string().orEmpty())
+            if (!response.isSuccessful) throw ApiException(response.code, data.optString("error", "Upload failed."))
+            data.getString("id")
+        }
+    }
+    suspend fun image(path: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        require(path.startsWith("/posts/") || path.startsWith("/conversations/"))
+        client.newCall(Request.Builder().url("https://connectloop.onrender.com/api/v1" + path).build()).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val bytes = response.body?.bytes() ?: return@use null
+            if (bytes.size > 8 * 1024 * 1024) return@use null
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
+    }
     suspend fun session() = request("/auth/session")
     suspend fun clearSession() = withContext(Dispatchers.IO) { cookies.clear(); vault.clear(); csrf = "" }
 }

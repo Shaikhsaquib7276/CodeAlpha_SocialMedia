@@ -10,3 +10,6 @@ Android Keystore AES-GCM encrypted session cookie storage, session restore, logo
 
 ## Phase 3 — native UI polish
 Material 3 bottom navigation, persistent System/Light/Dark preference, branded connecting screen, scrollable auth forms, initial avatars, feed cards, unread chips, chat bubbles and automatic scroll to latest message. Current timestamps are displayed as UTC HH:mm, not device-local time. No screenshot or device UI verification yet. No real-time updates or media support added in this phase.
+
+## Phase 4 and partial phase 5
+Added image picker/upload/display, comments, saved/following feed, bookmarks, follow/unfollow, text post edit/delete, visibility, feed pagination, profile editing, image messages, and temporary chat polling every 5 seconds while composition is active. Pending: lifecycle-safe Socket.IO, privacy-aware read receipts, group chats, videos/reels, notifications, calls, offline, reliable retry and test coverage. No backend changed. Compilation and device validation pending.
