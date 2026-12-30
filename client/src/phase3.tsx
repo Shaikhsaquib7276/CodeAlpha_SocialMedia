@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { DirectThread } from "./direct-thread";
-import { ArrowLeft, Phone, Video } from "lucide-react";
+import { ArrowLeft, Phone, Video, Bell, Heart, MessageCircle, UserPlus, AtSign, Check, CheckCheck, ChevronRight } from "lucide-react";
 import {
   useQuery,
   useInfiniteQuery,
@@ -311,74 +311,27 @@ type Notification = {
   createdAt: string;
   postId?: string;
 };
-export function Notifications() {
-  const qc = useQueryClient(),
-    [error, setError] = useState("");
-  const q = useInfiniteQuery({
-    queryKey: ["notifications"],
-    initialPageParam: "",
-    queryFn: ({ pageParam }) =>
-      api<Page<Notification>>(
-        "/notifications" + (pageParam ? "?before=" + pageParam : ""),
-      ),
-    getNextPageParam: (p) => p.nextCursor ?? undefined,
-    refetchInterval: 15000,
-  });
-  async function mark(id?: string) {
-    try {
-      await api(
-        id ? `/notifications/${id}/read` : "/notifications/read-all",
-        "PATCH",
-      );
-      await qc.invalidateQueries({ queryKey: ["notifications"] });
-    } catch (e) {
-      setError(err(e));
-    }
+export function useNotificationFeed(){
+  return useInfiniteQuery({queryKey:["notifications"],initialPageParam:"",queryFn:({pageParam})=>api<Page<Notification>>("/notifications"+(pageParam?"?before="+encodeURIComponent(pageParam):"")),getNextPageParam:p=>p.nextCursor??undefined,refetchInterval:15000});
+}
+export function Notifications(){
+  const qc=useQueryClient(),q=useNotificationFeed();
+  const [error,setError]=useState(""),[busy,setBusy]=useState(false),[filter,setFilter]=useState<"all"|"unread">("all");
+  const items=q.data?.pages.flatMap(p=>p.items)??[];
+  const shown=items.filter(n=>filter==="all"||!n.read),unread=items.filter(n=>!n.read).length;
+  async function mark(id?:string){
+    setBusy(true);setError("");
+    try{await api(id?"/notifications/"+id+"/read":"/notifications/read-all","PATCH");await qc.invalidateQueries({queryKey:["notifications"]});}
+    catch(e){setError(err(e));}finally{setBusy(false);}
   }
-  return (
-    <section className="card contentcard">
-      <div className="sectionhead">
-        <h2>Notifications</h2>
-        <button className="link" onClick={() => mark()}>
-          Mark all read
-        </button>
-      </div>
-      {q.isPending && <p>Loading…</p>}
-      {q.error && <p className="error">{err(q.error)}</p>}
-      {error && <p className="error">{error}</p>}
-      {q.data?.pages
-        .flatMap((p) => p.items)
-        .map((n) => (
-          <div className={"notice " + (!n.read ? "cl-unread" : "")} key={n.id}>
-            <div>
-              <Link className="link" to={"/profile/" + n.actor.id}>
-                {n.actor.displayName}
-              </Link>{" "}
-              {n.kind === "like"
-                ? "liked your post"
-                : n.kind === "comment"
-                  ? "commented on your post"
-                  : n.kind === "mention"
-                    ? "mentioned you"
-                    : "followed or requested to follow you"}
-              {n.postId && (
-                <p>
-                  <Link className="link" to={"/posts/" + n.postId}>
-                    View post
-                  </Link>
-                </p>
-              )}
-              <p className="small">{new Date(n.createdAt).toLocaleString()}</p>
-            </div>
-            {!n.read && <button onClick={() => mark(n.id)}>Mark read</button>}
-          </div>
-        ))}
-      {q.data?.pages.every((p) => !p.items.length) && (
-        <p className="empty">No visible notifications.</p>
-      )}
-      {q.hasNextPage && (
-        <button onClick={() => q.fetchNextPage()}>Load more</button>
-      )}
-    </section>
-  );
+  const icons={like:Heart,comment:MessageCircle,follow:UserPlus,mention:AtSign};
+  const phrases={like:"liked your post",comment:"commented on your post",follow:"followed or requested to follow you",mention:"mentioned you"};
+  return <section className="card contentcard cl-activity-hub">
+    <div className="cl-activity-heading"><div><span className="eyebrow">YOUR ACTIVITY</span><h2><Bell size={23}/> Notifications</h2><p className="small">{unread?unread+" unread in loaded activity":"You're up to date in loaded activity"}</p></div><button className="follow cl-pill" disabled={busy||!unread&&!q.hasNextPage} onClick={()=>void mark()}><CheckCheck size={17}/> Mark all read</button></div>
+    <div className="cl-segment"><button aria-pressed={filter==="all"} onClick={()=>setFilter("all")}>All activity</button><button aria-pressed={filter==="unread"} onClick={()=>setFilter("unread")}>Unread{unread?" ("+unread+")":""}</button></div>
+    {q.isPending&&<p>Loading activity…</p>}{q.error&&<p className="error">{err(q.error)}</p>}{error&&<p role="alert" className="error">{error}</p>}
+    <div className="cl-activity-list">{shown.map(n=>{const Icon=icons[n.kind];return <article key={n.id} className={"cl-activity-row"+(!n.read?" unread":"")}><Link to={"/profile/"+n.actor.id} className="cl-activity-avatar" aria-label={"Profile of "+n.actor.displayName}><span className="cl-chat-avatar">{n.actor.displayName.charAt(0).toUpperCase()}</span><span className={"cl-activity-type "+n.kind}><Icon size={13}/></span></Link><div className="cl-activity-text"><p><Link to={"/profile/"+n.actor.id}>{n.actor.displayName}</Link> {phrases[n.kind]}</p><small>{new Date(n.createdAt).toLocaleString()}</small>{n.postId&&<Link className="cl-activity-post" to={"/posts/"+n.postId}>View post <ChevronRight size={14}/></Link>}</div>{!n.read?<button className="cl-activity-read" disabled={busy} onClick={()=>void mark(n.id)} aria-label="Mark read" title="Mark as read"><span className="cl-unread-dot"/><Check size={18}/></button>:<span className="cl-read-icon" title="Read"><CheckCheck size={17}/></span>}</article>})}</div>
+    {!shown.length&&!q.isPending&&!q.error&&<div className="cl-hub-empty"><Bell size={32}/><strong>{filter==="unread"?"You're all caught up":"No notifications yet"}</strong><p className="small">{filter==="unread"?"No unread notifications in loaded activity.":"Likes, comments and follow activity will appear here."}</p></div>}
+    {q.hasNextPage&&<button className="follow cl-pill" disabled={q.isFetchingNextPage} onClick={()=>void q.fetchNextPage()}>Load more activity</button>}
+  </section>;
 }

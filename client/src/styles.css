@@ -1630,3 +1630,89 @@ body.dark .primary{color:#102019}
  .cl-group-wizard{padding:10px}
 }
 @media(prefers-reduced-motion:reduce){.follow,.iconbtn,.primary{transition:none}}
+
+/* Consistent, accessible controls across the social app. */
+.cl-pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;text-decoration:none;white-space:nowrap;font-weight:650}
+button.follow,a.follow{display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none;min-height:38px}
+button:disabled{cursor:not-allowed}
+.cl7-actions .follow{min-height:42px;padding:10px 14px;border:1px solid var(--line)}
+.cl7-actions .cl-reel-watch{background:var(--surface)}
+.cl-compose-attachment{position:relative;display:flex!important;align-items:center;gap:10px;padding:12px;border:1px dashed var(--line);border-radius:13px;background:var(--soft);color:var(--primary);cursor:pointer}
+.cl-compose-attachment>span:nth-child(2){display:grid;gap:3px;flex:1;min-width:0;color:var(--ink)}
+.cl-compose-attachment small{font-size:11px;color:var(--muted)}
+.cl-compose-attachment input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.cl-compose-attachment:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+.cl-account-link{color:var(--ink);text-decoration:none}
+.cl-account-link:hover strong{color:var(--primary)}
+.nav{min-height:0;flex:1 1 auto;scrollbar-width:thin;scrollbar-color:transparent transparent}
+.nav:hover,.nav:focus-within{scrollbar-color:var(--line) transparent}
+.nav a{min-height:40px;padding:9px 12px;flex-shrink:0}
+.side .tagline{margin-bottom:18px}
+.side .create{margin-top:12px;flex:none}
+.side .account{flex:none;margin-top:0}
+.cl-nav-unread{display:inline-block;width:8px;height:8px;border-radius:50%;background:#d84760;flex:none;margin-left:auto}
+.cl-more-nav{position:relative}
+.cl-more-nav .cl-nav-unread{position:absolute;top:4px;right:calc(50% - 17px)}
+.cl-mobile-more .cl-nav-unread{margin-left:auto}
+.cl-calls-hub,.cl-activity-hub{min-width:0}
+.cl-calls-hub h3{font-size:16px;margin:0;display:flex;align-items:center;gap:8px}
+.cl-calls-heading,.cl-activity-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.cl-calls-heading h2,.cl-activity-heading h2{display:flex;align-items:center;gap:9px;font-size:24px;margin:5px 0}
+.cl-calls-heading p,.cl-activity-heading p{margin:4px 0}
+.cl-call-inbox{border-color:var(--primary)}
+.cl-call-search{display:flex;align-items:center;gap:8px;color:var(--muted);padding:0 12px;background:var(--soft);border-radius:12px;margin:12px 0 6px}
+.cl-call-search .field{flex:1;min-width:0;background:transparent;border:0;margin:0}
+.cl-call-search>button{min-width:32px;min-height:40px;display:grid;place-items:center}
+.cl-call-contacts{max-height:36dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.cl-call-person{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:12px 4px;min-width:0}
+.cl-call-person:last-child{border-bottom:0}
+.cl-call-person.selected{background:var(--soft);border-radius:12px}
+.cl-call-contact-avatar{width:46px;height:46px;flex:none;font-size:16px}
+.cl-call-person-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+.cl-call-person-info>span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.cl-call-person-info>small{color:var(--muted);font-size:11px}
+.cl-call-round{width:42px;height:42px;display:grid;place-items:center;background:var(--soft);color:var(--primary);border:1px solid var(--line);border-radius:14px;flex:none;text-decoration:none}
+.cl-call-round:hover{background:var(--accent)}
+.cl-call-accept{background:var(--primary);color:var(--surface);border-color:var(--primary)}
+.cl-call-decline{background:#b83f55;color:white;border-color:#b83f55}
+.cl-call-decline:hover{background:#a22e42}
+.cl-call-person-info .cl-missed-call{color:var(--danger)}
+.cl-segment{display:flex;gap:3px;align-items:center;padding:4px;background:var(--soft);border-radius:12px;width:max-content;max-width:100%}
+.cl-segment button{min-height:34px;padding:6px 13px;font-size:12px;font-weight:650;color:var(--muted);border-radius:9px}
+.cl-segment button[aria-pressed="true"]{background:var(--surface);color:var(--primary);box-shadow:0 1px 4px #0001}
+.cl-call-history-note{border-top:1px solid var(--line);padding-top:10px;margin-bottom:0}
+.cl-activity-hub>.cl-segment{margin:16px 0}
+.cl-activity-list{display:grid;gap:7px}
+.cl-activity-row{display:flex;align-items:center;gap:12px;padding:13px 10px;border:1px solid var(--line);border-radius:13px;background:var(--surface)}
+.cl-activity-row.unread{background:color-mix(in srgb,var(--accent) 52%,var(--surface));border-color:color-mix(in srgb,var(--primary) 12%,var(--line))}
+.cl-activity-avatar{position:relative;flex:none;text-decoration:none}
+.cl-activity-avatar .cl-chat-avatar{width:45px;height:45px;font-size:16px}
+.cl-activity-type{position:absolute;right:-4px;bottom:-3px;width:22px;height:22px;border:2px solid var(--surface);border-radius:50%;display:grid;place-items:center;background:var(--primary);color:var(--surface)}
+.cl-activity-type.like{background:#c54464;color:white}
+.cl-activity-text{min-width:0;flex:1;overflow-wrap:anywhere}
+.cl-activity-text p{margin:0 0 4px;font-size:14px}
+.cl-activity-text p a{font-weight:750;color:var(--ink);text-decoration:none}
+.cl-activity-text p a:hover{text-decoration:underline}
+.cl-activity-text small{color:var(--muted);font-size:11px}
+.cl-activity-post{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--primary);font-weight:650;text-decoration:none;margin-top:6px;width:max-content;max-width:100%}
+.cl-activity-read{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;min-width:40px;flex:none;color:var(--primary);background:var(--surface);border-radius:10px;border:1px solid var(--line)}
+.cl-unread-dot{width:7px;height:7px;background:var(--primary);border-radius:50%}
+.cl-read-icon{color:var(--muted);padding:8px;flex:none}
+.cl-hub-empty{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;color:var(--muted);padding:32px 10px}
+.cl-hub-empty svg{color:var(--primary)}
+.cl-hub-empty p{margin:0}
+.cl-activity-hub>.follow,.cl-calls-hub section>.follow{margin-top:10px}
+@media(max-width:600px){
+ .cl-compose-attachment{padding:10px 8px;gap:7px}
+ .cl-compose-attachment .cl-pill{font-size:11px;padding:6px 8px}
+ .cl-calls-heading h2,.cl-activity-heading h2{font-size:21px}
+ .cl-activity-heading>.cl-pill{white-space:normal;font-size:11px;min-width:98px}
+ .cl-call-person{gap:8px;padding:11px 0}
+ .cl-call-round{width:40px;height:42px;border-radius:12px}
+ .cl-call-contact-avatar{width:40px;height:40px}
+ .cl-call-contacts{max-height:45dvh}
+ .cl-activity-row{gap:9px;padding:11px 8px}
+ .cl-activity-avatar .cl-chat-avatar{width:37px;height:37px}
+ .cl-activity-text p{font-size:13px}
+}
+@media(max-width:1120px) and (min-width:601px){.nav a{padding:10px 8px}.nav .cl-nav-unread{margin-left:0;position:absolute;transform:translate(12px,-9px)}}

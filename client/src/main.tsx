@@ -49,6 +49,7 @@ import {
   StartMessage,
   VerifyEmail,
   useRealtime,
+  useNotificationFeed,
 } from "./phase3";
 import { Stories, Groups } from "./phase4";
 import {
@@ -60,7 +61,7 @@ import {
 } from "./phase5";
 import { VideoPlayer, SharePost, ReelComposer } from "./phase7";
 import { MediaGallery, LinkedText } from "./media-ui";
-import { Film, Phone } from "lucide-react";
+import { Film, Phone, ImagePlus, Play, ChevronRight } from "lucide-react";
 import { CallsPage, IncomingCallBanner, ResumeCallBanner } from "./calls";
 import {AdminDashboard} from "./admin";
 import {ThemePicker,readTheme,type Theme} from "./themes";
@@ -315,8 +316,8 @@ function Composer({ onPublished }: { onPublished: (post: Post) => void }) {
           maxLength={2000}
         />
       </label>
-      <label className="small">
-        Add up to four images (JPEG, PNG or WebP, 8 MB each)
+      <label className="cl-compose-attachment">
+        <ImagePlus size={22}/><span><strong>Add photos</strong><small>Up to 4 images · 8 MB each</small></span><span className="cl-pill follow">Choose images</span>
         <input
           id="cl-images"
           type="file"
@@ -364,7 +365,7 @@ function Composer({ onPublished }: { onPublished: (post: Post) => void }) {
           className="primary"
           disabled={action.busy || (!text.trim() && !files.length)}
         >
-          <Plus size={16} /> Publish
+          <Plus size={17} /> {action.busy?"Publishing…":"Publish post"}
         </button>
       </div>
       <ErrorLine error={action.error} />
@@ -1038,10 +1039,10 @@ function HomePage({ user }: { user: User }) {
       <Composer onPublished={() => setMode("discover")} />
       <div className="cl7-actions">
         <Link className="follow" to="/reels/new">
-          Create reel
+          <Film size={18}/> Create reel
         </Link>
-        <Link className="link" to="/reels">
-          Watch reels
+        <Link className="follow cl-reel-watch" to="/reels">
+          <Play size={18}/> Watch reels
         </Link>
       </div>
       <div className="feedtabs cl9-feedtabs">
@@ -1093,6 +1094,8 @@ function Shell({
     navigate = useNavigate(),
     connected = useRealtime(user.id);
   const location=useLocation();
+  const notices=useNotificationFeed();
+  const hasUnread=notices.data?.pages.some(p=>p.items.some(n=>!n.read))??false;
   const [moreOpen,setMoreOpen]=useState(false);
   useEffect(()=>{setMoreOpen(false);window.scrollTo(0,0);},[location.pathname]);
   const conversationPage=/^\/messages\/[^/]+$/.test(location.pathname), callPage=location.pathname==="/calls";
@@ -1119,7 +1122,7 @@ function Shell({
   const nav = links.map(({ to, label, Icon }) => (
     <NavLink key={to} to={to} end={to === "/"} aria-label={label}>
       <Icon size={21} />
-      <span>{label}</span>
+      <span>{label}</span>{label==="Activity"&&hasUnread&&<i className="cl-nav-unread" aria-label="Unread notifications"/>}
     </NavLink>
   ));
   const toggle = (
@@ -1164,10 +1167,7 @@ function Shell({
         </button>
         <div className="account">
           <Avatar user={user} />
-          <div className="identity">
-            <strong>{user.displayName}</strong>
-            <span className="small">@{user.username}</span>
-          </div>
+          <Link className="identity cl-account-link" to={"/profile/"+user.id}><strong>{user.displayName}</strong><span className="small">@{user.username}</span></Link>
           <button aria-label="Sign out" onClick={logout}>
             <LogOut size={18} />
           </button>
@@ -1262,8 +1262,8 @@ function Shell({
             <h2>
               <Users size={16} /> Suggested accounts
             </h2>
-            <Link className="link" to="/explore">
-              See all
+            <Link className="follow cl-pill" to="/explore">
+              See all <ChevronRight size={15}/>
             </Link>
           </div>
           <People compact />
@@ -1273,17 +1273,17 @@ function Shell({
             <Shield size={19} /> Your space, your choice.
           </h2>
           <p>Control who can see your posts and manage follow requests.</p>
-          <Link className="link" to="/settings">
-            Privacy settings
+          <Link className="follow cl-pill" to="/settings">
+            Privacy settings <ChevronRight size={15}/>
           </Link>
         </section>
         <div className="footer">ConnectLoop · v1.0</div>
       </aside>
       <nav className="mobilebar" aria-label="Mobile navigation">
-        {links.filter(l=>["Home","Explore","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} end={to==="/"} aria-label={label}><Icon size={22}/><span>{label}</span></NavLink>)}
-        <button className="cl-more-nav" aria-expanded={moreOpen} aria-label="More navigation" onClick={()=>setMoreOpen(v=>!v)}><Plus size={22}/><span>More</span></button>
+        {links.filter(l=>["Home","Reels","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} end={to==="/"} aria-label={label}><Icon size={22}/><span>{label}</span></NavLink>)}
+        <button className="cl-more-nav" aria-expanded={moreOpen} aria-label="More navigation" onClick={()=>setMoreOpen(v=>!v)}><Plus size={22}/><span>More</span>{hasUnread&&<i className="cl-nav-unread" aria-label="Unread notifications"/>}</button>
       </nav>
-      {moreOpen&&<div className="cl-mobile-more"><button className="cl-more-dismiss" aria-label="Close navigation" onClick={()=>setMoreOpen(false)}/><div className="card cl-more-panel">{links.filter(l=>!["Home","Explore","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} onClick={()=>setMoreOpen(false)}><Icon size={20}/>{label}</NavLink>)}</div></div>}
+      {moreOpen&&<div className="cl-mobile-more"><button className="cl-more-dismiss" aria-label="Close navigation" onClick={()=>setMoreOpen(false)}/><div className="card cl-more-panel">{links.filter(l=>!["Home","Reels","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} onClick={()=>setMoreOpen(false)}><Icon size={20}/>{label}{label==="Activity"&&hasUnread&&<i className="cl-nav-unread" aria-label="Unread notifications"/>}</NavLink>)}</div></div>}
     </div>
   );
 }
