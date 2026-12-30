@@ -5,9 +5,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { Phone, Video, Mic, MicOff, MonitorUp, PhoneOff } from "lucide-react";
+import { Phone, Video, Mic, MicOff, MonitorUp, PhoneOff, PhoneIncoming, PhoneOutgoing, PhoneMissed, Search, MessageCircle, Clock, Check, X, ChevronDown } from "lucide-react";
 import { api, type User, type Page } from "./api";
 import "./calls.css";
+import {AvatarPhoto} from "./phase5";
 type Kind = "audio" | "video";
 type Status =
   | "ringing"
@@ -37,6 +38,7 @@ type CallState = Call & {
 };
 type Conversation = { id: string; other: User; updatedAt: string };
 type Selected = { call: Call; clientId: string; peer?:User };
+function CallAvatar({user}:{user?:User}){return <span className="avatar cl5-avatar cl-call-contact-avatar">{user?.displayName.charAt(0).toUpperCase()??"?"}{user&&<AvatarPhoto user={user}/>}</span>;}
 const msg = (e: unknown) =>
   e instanceof Error ? e.message : "Call request failed.";
 const label = (s: Status) =>
@@ -557,7 +559,8 @@ export function CallsPage({userId}:{userId:string}) {
     [selected, setSelected] = useState<Selected | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [recovering,setRecovering]=useState(()=>!!savedCall(userId));
+    [recovering,setRecovering]=useState(()=>!!savedCall(userId)),
+    [search,setSearch]=useState(""),[historyFilter,setHistoryFilter]=useState<"all"|"missed">("all"),[contactsOpen,setContactsOpen]=useState(true);
   const restoreStarted=useRef(false);
   useEffect(()=>{
     if(restoreStarted.current)return;restoreStarted.current=true;
@@ -596,26 +599,26 @@ export function CallsPage({userId}:{userId:string}) {
     kind: Kind;
     clientId: string;
   } | null>(null);
-  async function start(kind: Kind) {
+  async function start(kind: Kind,conversation=chosen) {
     if (!available()) {
       setError("Calling requires a supported browser and HTTPS or localhost.");
       return;
     }
-    if (!chosen || busy) return;
+    if (!conversation || busy) return;
     setBusy(true);
     setError("");
     const a =
-      attempt.current?.conversation === chosen && attempt.current?.kind === kind
+      attempt.current?.conversation === conversation && attempt.current?.kind === kind
         ? attempt.current
-        : { conversation: chosen, kind, clientId: crypto.randomUUID() };
+        : { conversation, kind, clientId: crypto.randomUUID() };
     attempt.current = a;
     try {
       const call = await api<Call>("/calls", "POST", {
-        conversationId: chosen,
+        conversationId: conversation,
         kind,
         clientId: a.clientId,
       });
-      const next={ call, clientId: a.clientId, peer:list.data?.pages.flatMap(p=>p.items).find(c=>c.id===chosen)?.other };
+      const next={ call, clientId: a.clientId, peer:list.data?.pages.flatMap(p=>p.items).find(c=>c.id===conversation)?.other };
       rememberCall(userId,next);setSelected(next);
       attempt.current = null;
     } catch (e) {
@@ -685,132 +688,28 @@ export function CallsPage({userId}:{userId:string}) {
         }}
       />
     );
-  const conversations = list.data?.pages.flatMap((p) => p.items) ?? [];
-  return (
-    <>
-      <section className="card contentcard">
-        <h2>Incoming calls</h2>
-        {incoming.isError && <p className="error">{msg(incoming.error)}</p>}
-        {incoming.isPending && <p>Loading…</p>}
-        {incoming.data?.items.length === 0 && (
-          <p className="small">No incoming calls.</p>
-        )}
-        {incoming.data?.items.map((c) => (
-          <div className="cl8-invite" key={c.id}>
-            <strong>
-              {c.caller.displayName} · {c.kind}
-            </strong>
-            <div className="actionrow">
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => void accept(c)}
-              >
-                Accept
-              </button>
-              <button
-                className="follow"
-                disabled={busy}
-                onClick={() => void decline(c.id)}
-              >
-                Decline
-              </button>
-            </div>
-          </div>
-        ))}
-      </section>
-      <section className="card contentcard">
-        <h2>Start a call</h2>
-        <p className="small">
-          One-to-one calls are available between mutually following accounts.
-          The other person must accept before media is requested.
-        </p>
-        <label>
-          Conversation
-          <select
-            className="field"
-            value={chosen}
-            disabled={busy}
-            onChange={(e) => setChosen(e.target.value)}
-          >
-            <option value="">Choose a conversation</option>
-            {chosen && !conversations.some((c) => c.id === chosen) && (
-              <option value={chosen}>Selected conversation</option>
-            )}
-            {conversations.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.other.displayName} (@{c.other.username})
-              </option>
-            ))}
-          </select>
-        </label>
-        {list.isError && <p className="error">{msg(list.error)}</p>}
-        {list.hasNextPage && (
-          <button className="link" onClick={() => void list.fetchNextPage()}>
-            More conversations
-          </button>
-        )}
-        <div className="actionrow cl8-start">
-          <button
-            className="primary"
-            disabled={busy || !chosen}
-            onClick={() => void start("audio")}
-          >
-            <Phone size={17} /> Audio call
-          </button>
-          <button
-            className="follow"
-            disabled={busy || !chosen}
-            onClick={() => void start("video")}
-          >
-            <Video size={17} /> Video call
-          </button>
-        </div>
-        <Link className="link" to="/messages">
-          Open messages
-        </Link>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-      </section>
-      <section className="card contentcard">
-        <h2>Call history</h2>
-        <p className="small">
-          Invitation outcomes retained for up to 30 days. Accepted does not
-          prove that media connected.
-        </p>
-        {history.isError && <p className="error">{msg(history.error)}</p>}
-        {history.data?.pages
-          .flatMap((p) => p.items)
-          .map((c) => (
-            <div className="cl8-history" key={c.id}>
-              <div>
-                <strong>
-                  {c.direction} {c.kind} · {label(c.status)}
-                </strong>
-                <p className="small">
-                  {new Date(c.createdAt).toLocaleString()}
-                </p>
-              </div>
-              <Link className="link" to={"/messages/" + c.conversationId}>
-                Conversation
-              </Link>
-            </div>
-          ))}
-        {history.data?.pages.every((p) => !p.items.length) && (
-          <p className="small">No finished calls.</p>
-        )}
-        {history.hasNextPage && (
-          <button
-            className="follow"
-            onClick={() => void history.fetchNextPage()}
-          >
-            More history
-          </button>
-        )}
-      </section>
-    </>
-  );
+  const conversations=list.data?.pages.flatMap(p=>p.items)??[];
+  const visible=conversations.filter(c=>[c.other.displayName,c.other.username].some(v=>v.toLowerCase().includes(search.trim().toLowerCase())));
+  const recent=history.data?.pages.flatMap(p=>p.items)??[];
+  const missed=(c:Call)=>c.direction==="incoming"&&["missed","canceled","declined","expired"].includes(c.status);
+  const filtered=recent.filter(c=>historyFilter==="all"||missed(c));
+  return <div className="cl-calls-hub">
+    <section className="card contentcard cl-calls-heading"><div><span className="eyebrow">STAY CONNECTED</span><h2><Phone size={23}/> Calls</h2><p className="small">Make private audio and video calls with mutual contacts.</p></div><Link className="follow cl-pill" to="/messages"><MessageCircle size={18}/> Chats</Link></section>
+    {(incoming.isPending||incoming.isError||!!incoming.data?.items.length)&&<section className="card contentcard cl-call-inbox"><h3>Incoming calls</h3>{incoming.isPending&&<p className="small">Checking incoming calls…</p>}{incoming.isError&&<p className="error" role="alert">{msg(incoming.error)}</p>}{incoming.data?.items.map(c=><div className="cl-call-person" key={c.id}><CallAvatar user={c.caller}/><div className="cl-call-person-info"><strong>{c.caller.displayName}</strong><span>Incoming {c.kind} call</span></div><button className="cl-call-round cl-call-accept" disabled={busy} onClick={()=>void accept(c)} aria-label="Accept" title="Accept"><Phone size={20}/></button><button className="cl-call-round cl-call-decline" disabled={busy} onClick={()=>void decline(c.id)} aria-label="Decline" title="Decline"><PhoneOff size={20}/></button></div>)}</section>}
+    <section className="card contentcard"><div className="sectionhead"><h3>New call</h3><button className="follow cl-pill" aria-expanded={contactsOpen} onClick={()=>setContactsOpen(v=>!v)}><ChevronDown size={17}/>{contactsOpen?"Hide contacts":"Show contacts"}</button></div>
+    {contactsOpen&&<><label className="cl-call-search"><Search size={19}/><input className="field" aria-label="Search contacts" placeholder="Search conversations" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" aria-label="Clear search" onClick={()=>setSearch("")}><X size={17}/></button>}</label>
+      {list.isPending&&<p className="small">Loading contacts…</p>}{list.isError&&<p className="error" role="alert">{msg(list.error)}</p>}
+      <div className="cl-call-contacts">{visible.map(c=><div className={"cl-call-person"+(chosen===c.id?" selected":"")} key={c.id}><CallAvatar user={c.other}/><div className="cl-call-person-info"><strong>{c.other.displayName}</strong><span>@{c.other.username}</span></div><button className="cl-call-round" aria-label={chosen===c.id?"Audio call":"Audio call with "+c.other.displayName} title={"Audio call with "+c.other.displayName} disabled={busy} onClick={()=>void start("audio",c.id)}><Phone size={20}/></button><button className="cl-call-round" aria-label={chosen===c.id?"Video call":"Video call with "+c.other.displayName} title={"Video call with "+c.other.displayName} disabled={busy} onClick={()=>void start("video",c.id)}><Video size={21}/></button></div>)}</div>
+      {!visible.length&&!list.isPending&&<p className="small">{search?"No matching loaded contacts.":"Start a conversation to make a call."}</p>}
+      {list.hasNextPage&&<button className="follow cl-pill" disabled={list.isFetchingNextPage} onClick={()=>void list.fetchNextPage()}>Load more contacts</button>}
+      {chosen&&!conversations.some(c=>c.id===chosen)&&!list.isPending&&<div className="actionrow"><button className="primary" disabled={busy} onClick={()=>void start("audio")}>Audio call</button><button className="follow" disabled={busy} onClick={()=>void start("video")}>Video call</button></div>}
+    </>}
+    {error&&<p className="error" role="alert">{error}</p>}</section>
+    <section className="card contentcard"><div className="sectionhead"><h3><Clock size={19}/> Recent calls</h3><div className="cl-segment" aria-label="Call history filter"><button aria-pressed={historyFilter==="all"} onClick={()=>setHistoryFilter("all")}>All</button><button aria-pressed={historyFilter==="missed"} onClick={()=>setHistoryFilter("missed")}>Missed</button></div></div>
+    {history.isPending&&<p className="small">Loading history…</p>}{history.isError&&<p className="error">{msg(history.error)}</p>}
+    {filtered.map(c=>{const peer=conversations.find(x=>x.id===c.conversationId)?.other;const Icon=missed(c)?PhoneMissed:c.direction==="incoming"?PhoneIncoming:PhoneOutgoing;return <div className="cl-call-person" key={c.id}><CallAvatar user={peer}/><div className="cl-call-person-info"><strong>{peer?.displayName??"Conversation"}</strong><span className={missed(c)?"cl-missed-call":""}><Icon size={14}/> {c.kind==="video"?"Video":"Audio"} · {label(c.status)}</span><small>{new Date(c.createdAt).toLocaleString()}</small></div><Link className="cl-call-round" aria-label="Open conversation" title="Open conversation" to={"/messages/"+c.conversationId}><MessageCircle size={18}/></Link>{peer&&<button className="cl-call-round" disabled={busy} aria-label={"Call "+peer.displayName+" again"} title="Call again" onClick={()=>void start(c.kind,c.conversationId)}>{c.kind==="video"?<Video size={20}/>:<Phone size={20}/>}</button>}</div>})}
+    {!filtered.length&&!history.isPending&&<div className="cl-hub-empty"><Clock size={28}/><p>{historyFilter==="missed"?"No missed calls in loaded history.":"No recent calls yet."}</p></div>}
+    {history.hasNextPage&&<button className="follow cl-pill" disabled={history.isFetchingNextPage} onClick={()=>void history.fetchNextPage()}>Load older calls</button>}
+    <p className="small cl-call-history-note">History retains invitation outcomes for up to 30 days. An accepted call does not guarantee media connected.</p></section>
+  </div>;
 }
