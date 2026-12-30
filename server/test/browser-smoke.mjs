@@ -107,7 +107,7 @@ try {
     }
     return {ctx,api,user:auth.user};
   }
-  const a=await account("a"), b=await account("b");
+  const a=await account("a"), b=await account("b"), c=await account("c");
   const clip=execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-f","lavfi","-i","color=c=blue:s=128x96:r=15","-t","4","-c:v","libx264","-pix_fmt","yuv420p","-movflags","frag_keyframe+empty_moov","-f","mp4","pipe:1"],{maxBuffer:2*1024*1024,timeout:15000});
   const asset=await a.api("POST","/videos",clip,201,{"Content-Type":"video/mp4"});
   const post=await a.api("POST","/posts",{text:"Browser video",visibility:"only-me",videoId:asset.id},201);
@@ -120,15 +120,54 @@ try {
   await p.waitForFunction(()=>document.querySelector("video[aria-label^='Short video by']")?.currentTime>0.2,{},{timeout:30000});
   await player.evaluate(v=>{v.pause();v.currentTime=2;});
   await p.waitForFunction(()=>{const v=document.querySelector("video[aria-label^='Short video by']");return v&&!v.seeking&&v.currentTime>=1.9&&v.readyState>=2;},{},{timeout:20000});
-  console.log("Browser video decode, play and seek passed.");
+  const [videoDownload]=await Promise.all([p.waitForEvent("download"),p.getByRole("link",{name:"Download video",exact:true}).click()]);
+  assert.match(videoDownload.suggestedFilename(),/\.mp4$/);
+  assert.equal(await videoDownload.failure(),null);
+  console.log("Browser video decode, play, seek and download passed.");
+  const {default:sharp}=await import("sharp");
+  const png=await sharp({create:{width:80,height:80,channels:3,background:"#123456"}}).png().toBuffer();
+  const picture=await a.api("POST","/media",png,201,{"Content-Type":"image/png"});
+  const photoPost=await a.api("POST","/posts",{text:"Share this post",visibility:"public",mediaIds:[picture.id]},201);
+  await p.setViewportSize({width:390,height:844});
+  await p.goto(origin+"/posts/"+photoPost.id);
+  await p.getByRole("button",{name:"Preview Post image 1"}).click();
+  await p.locator("dialog[open]").waitFor();
+  const [imageDownload]=await Promise.all([p.waitForEvent("download"),p.locator("dialog[open]").getByRole("link",{name:"Download",exact:true}).click()]);
+  assert.match(imageDownload.suggestedFilename(),/\.webp$/);
+  assert.equal(await imageDownload.failure(),null);
+  await p.getByRole("button",{name:"Close preview"}).click();
+  console.log("Mobile post preview and authenticated image download passed.");
   await a.api("PUT","/users/"+b.user.id+"/follow",undefined,204);
   await b.api("PUT","/users/"+a.user.id+"/follow",undefined,204);
+  await a.api("PUT","/users/"+c.user.id+"/follow",undefined,204);
+  await c.api("PUT","/users/"+a.user.id+"/follow",undefined,204);
+  await p.goto(origin+"/groups");
+  await p.getByText("Group name",{exact:true}).locator("input").fill("Browser group");
+  await p.getByRole("button",{name:"Add Browser b",exact:true}).click();
+  await p.getByRole("button",{name:"Add Browser c",exact:true}).click();
+  await p.getByRole("button",{name:"Create group",exact:true}).click();
+  await p.getByRole("button",{name:"Browser group · 3",exact:true}).waitFor();
+  await p.getByRole("textbox",{name:"Group message"}).fill("Hello group");
+  await p.getByRole("button",{name:"Send",exact:true}).click();
+  await p.getByText("Hello group",{exact:true}).waitFor();
+  console.log("Mobile group creation and message passed.");
   const conversation=await a.api("POST","/conversations",{userId:b.user.id});
+  const shared=origin+"/posts/"+photoPost.id;
+  await a.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:shared,imageId:picture.id},201);
+  await p.goto(origin+"/messages/"+conversation.id);
+  await p.getByRole("button",{name:"Preview Chat image"}).click();
+  await p.locator("dialog[open]").waitFor();
+  await p.getByRole("button",{name:"Close preview"}).click();
+  assert.equal(await p.getByRole("link",{name:shared,exact:true}).getAttribute("href"),"/posts/"+photoPost.id);
+  await p.getByRole("link",{name:shared,exact:true}).click();
+  await p.getByText("Share this post",{exact:true}).waitFor();
+  console.log("Mobile chat preview and clickable shared post link passed.");
   const q=await b.ctx.newPage();
   for (const kind of ["audio","video"]){
     await Promise.all([p.goto(origin+"/calls?conversation="+conversation.id),q.goto(origin+"/calls")]);
     await p.getByRole("button",{name:kind==="audio"?"Audio call":"Video call",exact:true}).click();
     await q.getByRole("button",{name:"Accept",exact:true}).click({timeout:35000});
+    const acceptedAt=Date.now();
     try {
       await Promise.all([p,q].map(async page=>{
         // Playwright waitForFunction sees a pending Promise as truthy in some
@@ -190,7 +229,7 @@ try {
     await q.getByRole("button",{name:"Back to calls",exact:true}).waitFor({timeout:30000});
     await p.getByRole("button",{name:"Back to calls",exact:true}).click();
     await q.getByRole("button",{name:"Back to calls",exact:true}).click();
-    console.log("Browser "+kind+" call media and controls passed (local TURN relay, fake devices).");
+    console.log("Browser "+kind+" call media and controls passed (local TURN relay, fake devices); including controls: "+(Date.now()-acceptedAt)+"ms.");
   }
 } finally {
   await browser?.close().catch(()=>{});
