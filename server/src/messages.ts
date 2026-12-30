@@ -108,13 +108,21 @@ messageRouter.get(
     for (const c of rows.slice(0, 50)) {
       const other = c.members.find((m) => String(m) !== String(viewer));
       if (!other || !(await eligible(viewer, other))) continue;
-      const u = await User.findOne({ _id: other, status: "active" });
-      if (u)
-        items.push({
-          id: String(c._id),
-          other: safeUser(u),
-          updatedAt: c.updatedAt,
-        });
+      const [u,latest,receipt] = await Promise.all([
+        User.findOne({ _id: other, status: "active" }),
+        Message.findOne({conversationId:c._id}).sort({_id:-1}).select("text imageId senderId deletedAt createdAt").lean(),
+        DirectReceipt.findOne({conversationId:c._id,userId:viewer}).select("lastReadId").lean()
+      ]);
+      if(!u)continue;
+      // Only messages from the other participant, after the last explicitly
+      // shared receipt. Never turn opening the conversation into a read receipt.
+      const unread=await Message.countDocuments({conversationId:c._id,senderId:other,deletedAt:{$exists:false},
+        ...(receipt?{_id:{$gt:receipt.lastReadId}}:{})});
+      items.push({
+        id:String(c._id),other:safeUser(u),updatedAt:c.updatedAt,unread,
+        latest:latest?{text:latest.deletedAt?"Message removed":(latest.text??"").slice(0,160),
+          hasImage:!latest.deletedAt&&!!latest.imageId,mine:String(latest.senderId)===String(viewer),createdAt:latest.createdAt}:null
+      });
     }
     res.json({
       items,
@@ -122,6 +130,12 @@ messageRouter.get(
     });
   }),
 );
+messageRouter.get("/conversations/:id",wrap(async(req,res)=>{
+  const {c,other}=await conversation(oid(req.params.id),me(req));
+  const peer=await User.findOne({_id:other,status:"active"});
+  if(!peer)throw new HttpError(404,"Conversation unavailable.");
+  res.json({id:String(c._id),other:safeUser(peer),updatedAt:c.updatedAt});
+}));
 messageRouter.get(
   "/conversations/:id/messages",
   wrap(async (req, res) => {
