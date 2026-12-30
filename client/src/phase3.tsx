@@ -1,7 +1,8 @@
 import {ChatPushMute} from "./push";
+import {AvatarPhoto} from "./phase5";
 import { useEffect, useState } from "react";
 import { DirectThread } from "./direct-thread";
-import { ArrowLeft, Phone, Video, Bell, Heart, MessageCircle, UserPlus, AtSign, Check, CheckCheck, ChevronRight } from "lucide-react";
+import { ArrowLeft, Phone, Video, Bell, Heart, MessageCircle, UserPlus, AtSign, Check, CheckCheck, ChevronRight, Search, Plus } from "lucide-react";
 import {
   useQuery,
   useInfiniteQuery,
@@ -190,7 +191,13 @@ export function VerifyEmail({ user }: { user: User }) {
     </section>
   );
 }
-type Conversation = { id: string; other: User; updatedAt: string };
+type Conversation={id:string;other:User;updatedAt:string;unread?:number;latest?:{text:string;hasImage:boolean;mine:boolean;createdAt:string}|null};
+function ChatAvatar({user}:{user?:User}){
+ return <span className="cl-chat-avatar" aria-hidden="true">{user?.displayName.trim().charAt(0).toUpperCase()||"?"}{user&&<AvatarPhoto user={user}/>}</span>;
+}
+function chatDate(value:string){
+ const d=new Date(value);return d.toDateString()===new Date().toDateString()?d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString([],{month:"short",day:"numeric"});
+}
 export function StartMessage({ id }: { id: string }) {
   const navigate = useNavigate(),
     [error, setError] = useState(""),
@@ -225,84 +232,51 @@ export function StartMessage({ id }: { id: string }) {
     </>
   );
 }
-export function Messages({
-  user,
-  connected,
-}: {
-  user: User;
-  connected: boolean;
-}) {
-  const { id } = useParams();
-  const list = useInfiniteQuery({
-    queryKey: ["conversations"],
-    initialPageParam: "",
-    queryFn: ({ pageParam }) =>
-      api<Page<Conversation>>(
-        "/conversations" +
-          (pageParam ? "?before=" + encodeURIComponent(pageParam) : ""),
-      ),
-    getNextPageParam: (p) => p.nextCursor ?? undefined,
-    refetchInterval: connected ? false : 15000,
-  });
-  const peer=list.data?.pages.flatMap(p=>p.items).find(c=>c.id===id)?.other;
-  return (
-    <section className={"card contentcard cl-chat-shell"+(id?" cl-chat-selected":"")}>
-      <h2 className="cl-chat-title">Messages</h2>
-      <p className="small cl-chat-connection">
-        {connected
-          ? "Live updates connected"
-          : "Live updates unavailable — polling instead"}
-      </p>
-      <div className="cl-chat">
-        <div className="cl-conversations">
-          <Link className="link" to="/explore">
-            Find people
-          </Link>
-          {list.data?.pages
-            .flatMap((p) => p.items)
-            .map((c) => (
-              <Link
-                key={c.id}
-                className={"cl-conversation " + (c.id === id ? "selected" : "")}
-                to={"/messages/" + c.id}
-              >
-                <span className="cl-chat-avatar">{c.other.displayName.charAt(0).toUpperCase()}</span><span><strong>{c.other.displayName}</strong><span className="small"> @{c.other.username}</span></span>
-              </Link>
-            ))}
-          {list.hasNextPage && (
-            <button
-              disabled={list.isFetchingNextPage}
-              onClick={() => void list.fetchNextPage()}
-            >
-              More conversations
-            </button>
-          )}
-          {list.isPending && <p>Loading…</p>}
-          {list.error && (
-            <p className="error" role="alert">
-              {err(list.error)}
-            </p>
-          )}
-        </div>
-        {id ? (
-          <div className="cl-chat-pane">
-            <div className="cl-chat-top">
-              <Link className="cl-chat-back" to="/messages" aria-label="Back to conversations"><ArrowLeft size={22}/></Link>
-              <span className="cl-chat-avatar">{peer?.displayName.charAt(0).toUpperCase()??"?"}</span>
-              <div className="cl-chat-peer"><strong>{peer?.displayName??"Conversation"}</strong><span className="small">{connected?"Live updates":"Connecting…"}</span></div>
-              <ChatPushMute key={id} userId={user.id} kind="message" id={id}/><Link className="cl-chat-call" aria-label="Start audio call" to={"/calls?conversation="+encodeURIComponent(id)+"&kind=audio"}><Phone size={22}/></Link>
-              <Link className="cl-chat-call" aria-label="Start video call" to={"/calls?conversation="+encodeURIComponent(id)+"&kind=video"}><Video size={22}/></Link>
-            </div>
-            <DirectThread key={id} id={id} user={user} connected={connected} />
-          </div>
-        ) : (
-          <p className="empty">
-            Choose a conversation or visit a profile to start one.
-          </p>
-        )}
-      </div>
-    </section>
-  );
+export function Messages({user,connected}:{user:User;connected:boolean}){
+ const {id}=useParams();
+ const [search,setSearch]=useState("");
+ const list=useInfiniteQuery({
+  queryKey:["conversations"],initialPageParam:"",
+  queryFn:({pageParam})=>api<Page<Conversation>>("/conversations"+(pageParam?"?before="+encodeURIComponent(pageParam):"")),
+  getNextPageParam:p=>p.nextCursor??undefined,refetchInterval:connected?false:15000
+ });
+ const all=list.data?.pages.flatMap(p=>p.items)??[];
+ const selected=all.find(c=>c.id===id);
+ const detail=useQuery({queryKey:["conversationDetail",id],queryFn:()=>api<Conversation>("/conversations/"+id),enabled:!!id&&!selected,retry:false});
+ const peer=selected?.other??detail.data?.other;
+ const needle=search.trim().toLowerCase();
+ const filtered=all.filter(c=>!needle||[c.other.displayName,c.other.username].some(v=>v.toLowerCase().includes(needle))).sort((a,b)=>new Date(b.updatedAt).getTime()-new Date(a.updatedAt).getTime());
+ return <section className={"card contentcard cl-chat-shell cl-chat-modern"+(id?" cl-chat-selected":"")}>
+  <div className="cl-chat">
+   <aside className="cl-conversations" aria-label="Conversations">
+    <div className="cl-inbox-head"><div><h2 className="cl-chat-title">Messages</h2><span className="cl-inbox-connection"><i className={connected?"live":""}/>{connected?"Live updates connected":"Polling for messages"}</span></div><Link className="cl-new-chat" to="/explore" aria-label="Find people" title="Find people"><Plus size={21}/></Link></div>
+    <label className="cl-inbox-search"><Search size={17}/><input aria-label="Search conversations" placeholder="Search conversations" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+    <div className="cl-inbox-list">
+     {filtered.map(c=><Link key={c.id} className={"cl-conversation "+(c.id===id?"selected":"")} to={"/messages/"+c.id} aria-current={c.id===id?"page":undefined}>
+      <ChatAvatar user={c.other}/>
+      <span className="cl-inbox-person"><span className="cl-inbox-row"><strong>{c.other.displayName}</strong>{c.latest&&<time>{chatDate(c.latest.createdAt)}</time>}</span><span className="cl-inbox-row"><span className="cl-inbox-preview">{c.latest?(c.latest.mine?"You: ":"")+(c.latest.text||(c.latest.hasImage?"Photo":"Message")):"@"+c.other.username}</span>{!!c.unread&&<span className="cl-inbox-unread" aria-label={c.unread+" messages not yet acknowledged"} title="Messages not yet acknowledged">{c.unread>99?"99+":c.unread}</span>}</span></span>
+     </Link>)}
+     {list.isPending&&<p className="cl-inbox-note">Loading conversations…</p>}
+     {list.error&&<p className="error" role="alert">{err(list.error)}</p>}
+     {list.isSuccess&&!filtered.length&&<p className="cl-inbox-note">{needle?"No matching loaded conversations.":"No conversations yet. Find people to start chatting."}</p>}
+     {list.hasNextPage&&<button className="cl-inbox-more" disabled={list.isFetchingNextPage} onClick={()=>void list.fetchNextPage()}>More conversations</button>}
+    </div>
+   </aside>
+   {id?<div className="cl-chat-pane">
+    <header className="cl-chat-top">
+     <Link className="cl-chat-back" to="/messages" aria-label="Back to conversations"><ArrowLeft size={21}/></Link>
+     <ChatAvatar user={peer}/>
+     <div className="cl-chat-peer"><strong>{peer?<Link to={"/profile/"+peer.id}>{peer.displayName}</Link>:"Conversation"}</strong><span className="small">{peer?"@"+peer.username:detail.isError?"Conversation unavailable":"Loading contact…"}</span></div>
+     <div className="cl-chat-header-actions">
+      <ChatPushMute key={id} userId={user.id} kind="message" id={id}/>
+      <Link className="cl-chat-call" aria-label="Start audio call" to={"/calls?conversation="+encodeURIComponent(id)+"&kind=audio"}><Phone size={20}/></Link>
+      <Link className="cl-chat-call" aria-label="Start video call" to={"/calls?conversation="+encodeURIComponent(id)+"&kind=video"}><Video size={20}/></Link>
+     </div>
+    </header>
+    <DirectThread key={id} id={id} user={user} connected={connected}/>
+   </div>:<div className="cl-chat-welcome"><span><MessageCircle size={35}/></span><h3>Your conversations</h3><p>Select a chat to continue or find someone new.</p><Link className="follow" to="/explore">Find people</Link></div>}
+  </div>
+ </section>;
 }
 type Notification = {
   id: string;
