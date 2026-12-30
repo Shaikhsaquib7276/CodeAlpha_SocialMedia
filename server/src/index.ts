@@ -6,6 +6,7 @@ import { attachRealtime } from "./realtime.js";
 import { mediaRouter } from "./media.js";
 import { videoRouter } from "./video.js";
 import { callsRouter, initCalls } from "./calls.js";
+import {adminRouter} from "./admin.js";
 import { messageRouter } from "./messages.js";
 import { notificationRouter } from "./notifications.js";
 import type { ErrorRequestHandler } from "express";
@@ -115,6 +116,7 @@ app.use("/api/v1/auth", authRouter);
 app.use(
   "/api/v1",
   callsRouter,
+  adminRouter,
   videoRouter,
   mediaRouter,
   messageRouter,
