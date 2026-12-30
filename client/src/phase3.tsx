@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { DirectThread } from "./direct-thread";
+import { ArrowLeft, Phone, Video } from "lucide-react";
 import {
   useQuery,
   useInfiniteQuery,
@@ -241,10 +242,11 @@ export function Messages({
     getNextPageParam: (p) => p.nextCursor ?? undefined,
     refetchInterval: connected ? false : 15000,
   });
+  const peer=list.data?.pages.flatMap(p=>p.items).find(c=>c.id===id)?.other;
   return (
-    <section className="card contentcard">
-      <h2>Messages</h2>
-      <p className="small">
+    <section className={"card contentcard cl-chat-shell"+(id?" cl-chat-selected":"")}>
+      <h2 className="cl-chat-title">Messages</h2>
+      <p className="small cl-chat-connection">
         {connected
           ? "Live updates connected"
           : "Live updates unavailable — polling instead"}
@@ -262,8 +264,7 @@ export function Messages({
                 className={"cl-conversation " + (c.id === id ? "selected" : "")}
                 to={"/messages/" + c.id}
               >
-                {c.other.displayName}
-                <span className="small"> @{c.other.username}</span>
+                <span className="cl-chat-avatar">{c.other.displayName.charAt(0).toUpperCase()}</span><span><strong>{c.other.displayName}</strong><span className="small"> @{c.other.username}</span></span>
               </Link>
             ))}
           {list.hasNextPage && (
@@ -283,13 +284,12 @@ export function Messages({
         </div>
         {id ? (
           <div>
-            <div className="actionrow" style={{ marginBottom: 8 }}>
-              <Link
-                className="follow"
-                to={"/calls?conversation=" + encodeURIComponent(id)}
-              >
-                Audio / video call
-              </Link>
+            <div className="cl-chat-top">
+              <Link className="cl-chat-back" to="/messages" aria-label="Back to conversations"><ArrowLeft size={22}/></Link>
+              <span className="cl-chat-avatar">{peer?.displayName.charAt(0).toUpperCase()??"?"}</span>
+              <div className="cl-chat-peer"><strong>{peer?.displayName??"Conversation"}</strong><span className="small">{connected?"Live updates":"Connecting…"}</span></div>
+              <Link className="cl-chat-call" aria-label="Start audio call" to={"/calls?conversation="+encodeURIComponent(id)+"&kind=audio"}><Phone size={22}/></Link>
+              <Link className="cl-chat-call" aria-label="Start video call" to={"/calls?conversation="+encodeURIComponent(id)+"&kind=video"}><Video size={22}/></Link>
             </div>
             <DirectThread key={id} id={id} user={user} connected={connected} />
           </div>
