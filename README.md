@@ -157,7 +157,7 @@ your actual Cloudinary environment; CI uses only a disposable MongoDB and local 
 
 Calling uses mutual follows, HTTPS, browser permissions and authenticated signaling.
 STUN helps discover peers, but a TURN relay is needed when direct connectivity fails.
-Use an operator-controlled coturn or managed TURN service. Managed static credentials
+Use an operator-controlled coturn or managed TURN service. CALL_STUN_URL and CALL_TURN_URL accept comma-separated endpoints; all TURN endpoints must use the same credentials. ICE gathering waits up to 30 seconds and uses already gathered candidates if another endpoint stalls. Managed static credentials
 are delivered to authenticated call participants, so use scoped/short-lived credentials
 where possible. No external ICE provider is activated automatically. Actual media
 connection must be tested on two devices on different networks; API signaling tests
