@@ -12,10 +12,11 @@ import {
   wrap,
 } from "./http.js";
 import { recoveryRouter } from "./recovery.js";
+import {googleRouter} from "./google-auth.js";
 import {unlinkPushSession} from "./push.js";
 import rateLimit from "express-rate-limit";
 export const authRouter = Router();
-authRouter.use(recoveryRouter);
+authRouter.use(recoveryRouter,googleRouter);
 const email = z
   .string()
   .trim()
