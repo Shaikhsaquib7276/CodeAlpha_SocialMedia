@@ -1,3 +1,4 @@
+import {pushToUser} from "./push.js";
 import { Router } from "express";
 import mongoose, { Schema, Types } from "mongoose";
 import { z } from "zod";
@@ -420,9 +421,10 @@ phase4.post(
         })
         .strict()
         .parse(req.body);
-    let m;
+    let m,created=false;
     try {
       m = await GroupMessage.create({ ...d, groupId: g._id, senderId: viewer });
+      created=true;
     } catch (e: any) {
       if (e.code !== 11000) throw e;
       m = await GroupMessage.findOne({
@@ -435,6 +437,7 @@ phase4.post(
     }
     for (const id of g.members) void signal(String(id));
     res.status(201).json({ id: String(m._id) });
+    if(created)for(const member of g.members)if(!same(member,viewer))void pushToUser(String(member),"group","/groups",String(viewer));
   }),
 );
 phase4.put(
