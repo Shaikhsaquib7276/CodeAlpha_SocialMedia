@@ -23,6 +23,7 @@ export function useRealtime(userId: string) {
       void client.invalidateQueries({ queryKey: ["conversations"] });
       void client.invalidateQueries({ queryKey: ["messages"] });
       void client.invalidateQueries({ queryKey: ["notifications"] });
+      void client.invalidateQueries({ queryKey: ["calls", "incoming"] });
       void client.invalidateQueries({ queryKey: ["groups"] });
       void client.invalidateQueries({ queryKey: ["groupMessages"] });
     });
@@ -33,6 +34,7 @@ export function useRealtime(userId: string) {
         "conversations",
         "messages",
         "notifications",
+        "calls",
         "groups",
         "groupMessages",
       ])
