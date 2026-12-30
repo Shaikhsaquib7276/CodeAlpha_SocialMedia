@@ -4,7 +4,7 @@ import {createHash,createPrivateKey,sign} from "node:crypto";
 import {z} from "zod";
 import rateLimit from "express-rate-limit";
 import {auth,wrap,me,HttpError} from "./http.js";
-import {User,Block} from "./models.js";
+import {User,Block,Message,DirectReceipt,Conversation} from "./models.js";
 import {config} from "./config.js";
 
 const webSchema=z.object({apiKey:z.string().min(10),projectId:z.string().regex(/^[a-z0-9-]+$/),messagingSenderId:z.string().regex(/^\d+$/),appId:z.string().min(5),authDomain:z.string().optional()});
@@ -106,8 +106,20 @@ const content:Record<Kind,string>={message:"You have a new message.",group:"You 
 const activityText={like:"liked your post.",comment:"commented on your post.",follow:"followed you or requested to follow.",mention:"mentioned you."};
 function target(path:string){return /^\/(?:calls|groups(?:\?chat=[a-f0-9]{24})?|notifications|settings|messages\/[a-f0-9]{24}|posts\/[a-f0-9]{24})$/.test(path)?path:"/notifications";}
 function clean(value:string,max:number){return value.replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);}
-type Alert={title:string;body:string;icon:string;tag:string;silent:boolean;vibrate:boolean};
-function alertFor(kind:Kind,path:string,p:Preferences,d:Detail={},actor?:{displayName:string;avatarMediaId?:unknown;_id:unknown}):Alert{
+// Counts use the existing receipt markers rather than counting push attempts.
+// Never expose another account's messages, or increment on duplicate sends.
+async function chatUnread(userId:string,kind:Kind,id?:string){
+ if(!id||!["message","group"].includes(kind))return 0;
+ if(kind==="message"){
+  const receipt=await DirectReceipt.findOne({conversationId:id,userId}).select("lastReadId").lean();
+  return Message.countDocuments({conversationId:id,senderId:{$ne:userId},deletedAt:{$exists:false},...(receipt?{_id:{$gt:receipt.lastReadId}}:{})});
+ }
+ const receipt=await mongoose.models.GroupReceipt.findOne({groupId:id,userId}).select("lastReadId").lean();
+ return mongoose.models.GroupMessage.countDocuments({groupId:id,senderId:{$ne:userId},...(receipt?{_id:{$gt:receipt.lastReadId}}:{})});
+}
+const badgeUrl="/api/v1/push/badge.png";
+type Alert={title:string;body:string;icon:string;tag:string;silent:boolean;vibrate:boolean;unread:number};
+function alertFor(kind:Kind,path:string,p:Preferences,d:Detail={},actor?:{displayName:string;avatarMediaId?:unknown;_id:unknown},unread=0):Alert{
  const name=p.showName&&actor?clean(actor.displayName,60):"";
  const group=p.showName&&d.groupName?clean(d.groupName,60):"";
  const title=group||name||"ConnectLoop";
@@ -118,19 +130,23 @@ function alertFor(kind:Kind,path:string,p:Preferences,d:Detail={},actor?:{displa
   const preview=clean(d.text??"",160)|| (d.image?"Sent a photo.":body);
   body=(group&&name?name+": ":"")+preview;
  }
+ if((kind==="message"||kind==="group")&&unread>1){
+  const summary=(unread>99?"99+":String(unread))+" new messages";
+  body=p.showPreview?summary+"\n"+body:summary;
+ }
  const identity=d.chatId??d.eventId??target(path);
  // Per-conversation replacement prevents different chats from overwriting one another.
  const tag=kind==="message"||kind==="group"?"cl-"+kind+"-"+hash(identity).slice(0,24):
   kind==="audio"||kind==="video"||kind==="missed"?"cl-call-"+hash(identity).slice(0,24):
   "cl-"+kind+"-"+hash(identity).slice(0,24);
- return {title,body,icon:name&&p.showAvatar&&actor?.avatarMediaId?config.APP_ORIGIN+"/api/v1/users/"+String(actor._id)+"/profile-media/avatar":config.APP_ORIGIN+"/favicon.svg",tag,silent:!p.sound,vibrate:p.sound&&p.vibration};
+ return {title,body,icon:name&&p.showAvatar&&actor?.avatarMediaId?config.APP_ORIGIN+"/api/v1/users/"+String(actor._id)+"/profile-media/avatar":config.APP_ORIGIN+"/favicon.svg",tag,silent:!p.sound,vibrate:p.sound&&p.vibration,unread};
 }
 async function deliver(token:string,kind:Kind,path:string,alert=alertFor(kind,path,defaults)){
  const bearer=await accessToken();
  const call=kind==="audio"||kind==="video";
  const response=await fetch("https://fcm.googleapis.com/v1/projects/"+settingsValue!.web.projectId+"/messages:send",{
   method:"POST",headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json"},
-  body:JSON.stringify({message:{token,data:{kind,path:target(path),sound:alert.silent?"0":"1",vibration:alert.vibrate?"1":"0"},webpush:{headers:{TTL:call?"30":"300",Urgency:call||kind==="message"?"high":"normal"},notification:{title:alert.title,body:alert.body,icon:alert.icon,tag:alert.tag,silent:alert.silent,...(alert.vibrate?{vibrate:[150,80,150]}:{}),...(call?{renotify:true}:{} )},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
+  body:JSON.stringify({message:{token,data:{kind,path:target(path),unread:String(alert.unread),sound:alert.silent?"0":"1",vibration:alert.vibrate?"1":"0"},webpush:{headers:{TTL:call?"30":"300",Urgency:call||kind==="message"?"high":"normal"},notification:{title:alert.title,body:alert.body,icon:alert.icon,badge:config.APP_ORIGIN+badgeUrl,tag:alert.tag,silent:alert.silent,...(alert.vibrate?{vibrate:[150,80,150]}:{}),...(!alert.silent?{renotify:true}:{})},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
  if(response.ok)return "sent";
  if(response.status===401)cached=undefined;
  const data=await response.json().catch(()=>null);
@@ -152,7 +168,8 @@ export async function pushToUser(userId:string,kind:Kind,path:string,actorId?:st
   if((kind==="message"||kind==="group")&&detail.chatId&&muted.includes(kind+":"+detail.chatId))return;
   const actor=p.showName&&actorId?await User.findOne({_id:actorId,status:"active"}).select("displayName avatarMediaId").lean():undefined;
   if(p.showName&&actorId&&!actor)return;
-  const alert=alertFor(kind,path,p,detail,actor??undefined);
+  const unread=await chatUnread(userId,kind,detail.chatId);
+  const alert=alertFor(kind,path,p,detail,actor??undefined,unread);
   const devices=await Device.find({userId,sessionVersion:user.sessionVersion??0,expiresAt:{$gt:new Date()}}).select("+token").sort({updatedAt:-1}).limit(5);
   if(!devices.length){console.info("FCM event skipped",{kind,reason:"no active receiver device"});return;}
   const results=await Promise.allSettled(devices.map(async d=>{
@@ -168,10 +185,27 @@ export async function pushToUser(userId:string,kind:Kind,path:string,actorId?:st
  }catch{console.warn("Push delivery unavailable.");}finally{activeJobs--;}
 }
 export const pushRouter=Router();
+// Transparent monochrome Android/Chromium notification badge, not account data.
+const badgePng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAABS0lEQVR42u3cQZLCMAxE0VjF/a+c2c6CYgZw0on1/jZliLotCcVFtg0AAAAAAAAAAACHMs76on3f99uJM8a4tQF3FP1sMwbhs0YU8bPxFfGzcRbxs/EW8bNxF/Gz8deGKGX3Z7NABtw5AxA0QPmZo4cMUIIYAAYwAAxgABjAAJzMI30Dv89Y350mU2unxn/26P1MgHc/O7X2m5iUID3g/zvl1fXUWk1YBmAZA/5qdq+up9bKgEWJ/QxdcQ74pInHDVhqN5sDNGEwgAFgAAPAAAbgSAMSj25XG8JkgBKESqSd8iMD1ilB3bPg2/jrCjfRVfypJaibCbPirSveVBfxD2nCq5swOz4vbApvLK8sC2dzpFx8asaK5a3sRga0buxFfAa0niuK+AxoK/4lDej2TOlBeBnQ+kyhiN/YAGfKIfy5AwAAAAAAAAC68QMqg5ykwX8jtwAAAABJRU5ErkJggg==","base64");
+pushRouter.get(badgeUrl.replace("/api/v1",""),(_req,res)=>res.type("png").set("Cache-Control","public, max-age=86400").send(badgePng));
 // Only public Firebase identifiers are served; never the service account.
 pushRouter.get("/push/config.js",(_req,res)=>res.type("application/javascript").send("self.CL_FIREBASE_CONFIG="+JSON.stringify(settingsValue?.web??null)+";"));
 pushRouter.use("/push",auth);
 pushRouter.get("/push/config",(_req,res)=>res.json({enabled,...(settingsValue?{web:settingsValue.web,vapid:settingsValue.vapid}:{})}));
+pushRouter.get("/push/unread",wrap(async(req,res)=>{
+ const viewer=me(req);
+ const blocks=await Block.find({$or:[{blockerId:viewer},{blockedId:viewer}]}).select("blockerId blockedId").lean();
+ const blocked=blocks.map(b=>String(b.blockerId)===String(viewer)?b.blockedId:b.blockerId);
+ const [direct]=await Conversation.aggregate([
+  {$match:{members:viewer}},
+  {$lookup:{from:User.collection.name,let:{members:"$members"},pipeline:[{$match:{status:"active",_id:{$nin:[viewer,...blocked]},$expr:{$in:["$_id","$members"]}}},{$project:{_id:1}}],as:"peers"}},
+  {$match:{"peers.0":{$exists:true}}},
+  {$lookup:{from:DirectReceipt.collection.name,let:{chat:"$_id"},pipeline:[{$match:{userId:viewer,$expr:{$eq:["$conversationId","$chat"]}}},{$project:{lastReadId:1}}],as:"receipt"}},
+  {$lookup:{from:Message.collection.name,let:{chat:"$_id",last:{$ifNull:[{$arrayElemAt:["$receipt.lastReadId",0]},new mongoose.Types.ObjectId("000000000000000000000000")]}},pipeline:[{$match:{senderId:{$ne:viewer},deletedAt:{$exists:false},$expr:{$and:[{$eq:["$conversationId","$chat"]},{$gt:["$_id","$last"]}]}}},{$limit:1},{$project:{_id:1}}],as:"unread"}},
+  {$match:{"unread.0":{$exists:true}}},{$count:"count"}
+ ]);
+ res.json({directChats:direct?.count??0});
+}));
 pushRouter.get("/push/preferences",wrap(async(req,res)=>{res.json(await preferences(String(me(req))));}));
 pushRouter.patch("/push/preferences",wrap(async(req,res)=>{
  const patch=preferenceSchema.partial().parse(req.body);
