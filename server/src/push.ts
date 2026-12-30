@@ -108,10 +108,17 @@ export async function pushToUser(userId:string,kind:Kind,path:string,actorId?:st
   if(!user)return;
   if(actorId&&await Block.exists({$or:[{blockerId:userId,blockedId:actorId},{blockerId:actorId,blockedId:userId}]}))return;
   const devices=await Device.find({userId,sessionVersion:user.sessionVersion??0,expiresAt:{$gt:new Date()}}).select("+token").sort({updatedAt:-1}).limit(5);
-  await Promise.allSettled(devices.map(async d=>{
+  if(!devices.length){console.info("FCM event skipped",{kind,reason:"no active receiver device"});return;}
+  const results=await Promise.allSettled(devices.map(async d=>{
     const result=await deliver(d.token,kind,path);
     if(result==="gone")await Device.deleteOne({_id:d._id,userId,sessionHash:d.sessionHash});
+    return result;
   }));
+  // Aggregate outcomes only: no user IDs, tokens, credentials or message text.
+  console.info("FCM event delivery",{kind,devices:devices.length,
+    accepted:results.filter(r=>r.status==="fulfilled"&&r.value==="sent").length,
+    expired:results.filter(r=>r.status==="fulfilled"&&r.value==="gone").length,
+    failed:results.filter(r=>r.status==="rejected"||(r.status==="fulfilled"&&r.value==="failed")).length});
  }catch{console.warn("Push delivery unavailable.");}finally{activeJobs--;}
 }
 export const pushRouter=Router();
