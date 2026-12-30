@@ -38,6 +38,7 @@ const schema = new Schema(
       required: true,
     },
     live: { type: Boolean, default: true },
+    epoch: { type: Number, default: 0 },
     callerKey: String,
     calleeKey: String,
     ringUntil: Date,
@@ -194,12 +195,14 @@ function view(c: any, viewer: Types.ObjectId) {
     conversationId: String(c.conversationId),
     kind: c.kind,
     status: c.status,
+    epoch: c.epoch ?? 0,
     direction: String(c.callerId) === String(viewer) ? "outgoing" : "incoming",
     createdAt: c.createdAt,
     acceptedAt: c.acceptedAt,
     endedAt: c.endedAt,
   };
 }
+const epochFilter = (epoch:number) => epoch===0 ? {$or:[{epoch:0},{epoch:{$exists:false}}]} : {epoch};
 function iceServers(userId: string) {
   const servers: Array<{
     urls: string | string[];
@@ -479,6 +482,7 @@ callsRouter.put(
     const d = z
       .object({
         clientId: client,
+        epoch: z.number().int().min(0).default(0),
         type: z.enum(["offer", "answer"]),
         sdp: z
           .string()
@@ -499,6 +503,7 @@ callsRouter.put(
       key = device(req.sessionID, d.clientId);
     if (!who || !ownsDevice(c, String(viewer), key))
       throw new HttpError(403, "Call is assigned to another device.");
+    if((c.epoch??0)!==d.epoch)throw new HttpError(409,"Call negotiation changed.");
     if (
       c.status === "accepted" &&
       c[d.type] === d.sdp &&
@@ -518,11 +523,12 @@ callsRouter.put(
         [d.type]: { $exists: false },
         ...(d.type === "answer" ? { offer: { $exists: true } } : {}),
         ...liveFilter(now),
+        $and:[epochFilter(d.epoch)],
       },
       { $set: { [d.type]: d.sdp } },
     );
     if (!result.modifiedCount)
-      throw new HttpError(409, "Call signal already changed or expired.");
+      throw new HttpError(409, "Call negotiation changed.");
     res.status(204).end();
     void signal(String(who==="caller"?c.calleeId:c.callerId),String(c._id));
   }),
@@ -535,17 +541,36 @@ const candidateSchema = z.object({
   usernameFragment:z.string().max(256).nullable().optional()
 }).strict().refine(v=>v.sdpMid!=null||v.sdpMLineIndex!=null,"Candidate requires a media identifier");
 callsRouter.put("/calls/:id/candidates",wrap(async(req,res)=>{
-  const d=z.object({clientId:client,candidates:z.array(candidateSchema).min(1).max(12)}).strict().parse(req.body);
+  const d=z.object({clientId:client,epoch:z.number().int().min(0).default(0),candidates:z.array(candidateSchema).min(1).max(12)}).strict().parse(req.body);
   const viewer=me(req), c=await load(oid(req.params.id),viewer), who=side(c,String(viewer));
   const key=device(req.sessionID,d.clientId);
   if(!who||!ownsDevice(c,String(viewer),key))throw new HttpError(403,"Call is assigned to another device.");
+  if((c.epoch??0)!==d.epoch)throw new HttpError(409,"Call negotiation changed.");
   if(c.status!=="accepted"||expired(c,Date.now()))throw new HttpError(409,"Call is not active.");
   const field=who+"Candidates";
   const values=[...new Set(d.candidates.map(v=>JSON.stringify(v)))];
-  const result=await Call.updateOne({_id:c._id,status:"accepted",[who+"Key"]:key,...liveFilter(new Date()),
+  const result=await Call.updateOne({_id:c._id,status:"accepted",[who+"Key"]:key,...liveFilter(new Date()),$and:[epochFilter(d.epoch)],
     $expr:{$lte:[{$size:{$setUnion:[{$ifNull:["$"+field,[]]},values]}},128]}},
     {$addToSet:{[field]:{$each:values}}});
-  if(!result.matchedCount)throw new HttpError(409,"Call candidate limit reached or call ended.");
+  if(!result.matchedCount)throw new HttpError(409,"Call negotiation changed or candidate limit reached.");
   res.status(204).end();
-  void signal(String(who==="caller"?c.calleeId:c.callerId),String(c._id));
+  if(result.modifiedCount)void signal(String(who==="caller"?c.calleeId:c.callerId),String(c._id));
+}));
+
+const resumeLimit=rateLimit({windowMs:60000,limit:6,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.session.userId),message:{error:"Too many call reconnections. Try again shortly."}});
+callsRouter.put("/calls/:id/resume",resumeLimit,wrap(async(req,res)=>{
+  const {clientId,epoch}=z.object({clientId:client,epoch:z.number().int().min(0).optional()}).strict().parse(req.body);
+  const viewer=me(req), c=await load(oid(req.params.id),viewer);
+  const who=side(c,String(viewer)),key=device(req.sessionID,clientId);
+  if(!c.live)throw new HttpError(409,"This call has already ended.");
+  if(!who||!ownsDevice(c,String(viewer),key))throw new HttpError(403,"Call is assigned to another device.");
+  const peer=await User.findOne({_id:who==="caller"?c.calleeId:c.callerId,status:"active"});
+  if(c.status==="ringing"||(epoch!==undefined&&epoch!==(c.epoch??0))){res.json({...view(c,viewer),peer:peer?safeUser(peer):undefined});return;}
+  const now=new Date();
+  const updated=await Call.findOneAndUpdate({_id:c._id,status:"accepted",[who+"Key"]:key,...liveFilter(now),$and:[epochFilter(c.epoch??0)]},
+    {$inc:{epoch:1},$unset:{offer:1,answer:1},$set:{callerCandidates:[],calleeCandidates:[],[who+"Until"]:new Date(now.getTime()+LEASE_MS)}},{new:true});
+  const current=updated??await load(c._id,viewer);
+  if(!current.live)throw new HttpError(409,"This call has already ended.");
+  res.json({...view(current,viewer),peer:peer?safeUser(peer):undefined});
+  if(updated)void signal(String(who==="caller"?c.calleeId:c.callerId),String(c._id));
 }));
