@@ -1,0 +1,30 @@
+// Only preloaded by the disposable production-proxy API smoke test.
+import assert from "node:assert/strict";
+import {appendFile} from "node:fs/promises";
+import {createPublicKey,verify} from "node:crypto";
+if(process.env.RUN_DISPOSABLE_API_SMOKE!=="1"||process.env.MONGODB_URI!=="mongodb://127.0.0.1:27017/connectloop_ci"||!process.env.CI_PUSH_LOG)throw Error("Refusing mock outside disposable CI.");
+const original=globalThis.fetch;
+globalThis.fetch=async (input,init)=>{
+ const url=String(input);
+ if(url==="https://oauth2.googleapis.com/token"){
+  const assertion=init.body.get("assertion"),[header,payload,signature]=assertion.split(".");
+  const account=JSON.parse(process.env.FCM_SERVICE_ACCOUNT_JSON);
+  assert.ok(verify("RSA-SHA256",Buffer.from(header+"."+payload),createPublicKey(account.private_key),Buffer.from(signature,"base64url")));
+  const claims=JSON.parse(Buffer.from(payload,"base64url").toString());
+  assert.equal(claims.iss,account.client_email);
+  assert.equal(claims.scope,"https://www.googleapis.com/auth/firebase.messaging");
+  assert.equal(claims.aud,url);
+  return Response.json({access_token:"ci-fcm-access-token",expires_in:3600});
+ }
+ if(url==="https://fcm.googleapis.com/v1/projects/connectloop-ci/messages:send"){
+  assert.equal(init.headers.Authorization,"Bearer ci-fcm-access-token");
+  const {message}=JSON.parse(init.body);
+  assert.match(message.token,/^ci-token-/);
+  assert.equal(message.webpush.notification.title,"ConnectLoop");
+  assert.ok(message.webpush.fcm_options.link.startsWith("https://connectloop-ci.onrender.com/"));
+  // Store only synthetic event type and generic text, not token or credentials.
+  await appendFile(process.env.CI_PUSH_LOG,JSON.stringify({kind:message.data.kind,body:message.webpush.notification.body,link:message.webpush.fcm_options.link,ttl:message.webpush.headers.TTL})+"\n");
+  return Response.json({name:"projects/connectloop-ci/messages/ci"});
+ }
+ return original(input,init);
+};
