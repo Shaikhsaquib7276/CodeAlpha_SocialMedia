@@ -3,7 +3,7 @@ import {BellRing,BellOff,Send,Bell} from "lucide-react";
 import {api} from "./api";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 type WebConfig={enabled:boolean;web?:Record<string,string>;vapid?:string};
-type Messaging={getToken:(o:{vapidKey:string;serviceWorkerRegistration:ServiceWorkerRegistration})=>Promise<string>;deleteToken:()=>Promise<boolean>;onMessage:(f:(payload:{data?:Record<string,string>})=>void)=>()=>void};
+type Messaging={getToken:(o:{vapidKey:string;serviceWorkerRegistration:ServiceWorkerRegistration})=>Promise<string>;deleteToken:()=>Promise<boolean>;onMessage:(f:(payload:{data?:Record<string,string>;notification?:{title?:string;body?:string;icon?:string}})=>void)=>()=>void};
 type Firebase={apps:unknown[];initializeApp:(c:Record<string,string>)=>unknown;messaging:()=>Messaging};
 let sdk:Promise<Firebase>|undefined;
 const key=(userId:string)=>"cl-push-enabled:"+userId;
@@ -111,11 +111,26 @@ export function usePushRefresh(userId:string){
       // Firebase routes messages to onMessage rather than automatically
       // displaying them when a ConnectLoop tab is visible. Display the same
       // privacy-safe alert here, including real messages and calls.
-      for(const name of ["notifications","conversations","messages","groupMessages","calls"])void qc.invalidateQueries({queryKey:[name]});
-      if(payload.data?.kind==="test")void registration.showNotification("ConnectLoop",{body:"This is your ConnectLoop test notification.",icon:"/favicon.svg",tag:"cl-test"}).catch(()=>{});
-      else if(document.visibilityState==="visible"&&(["audio","video"].includes(payload.data?.kind??"")||payload.data?.path!==location.pathname+location.search)){
-        if(payload.data?.sound==="1"&&audio?.state==="running"){try{const osc=audio.createOscillator(),gain=audio.createGain();osc.frequency.value=660;gain.gain.setValueAtTime(0.04,audio.currentTime);gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.18);osc.connect(gain).connect(audio.destination);osc.start();osc.stop(audio.currentTime+0.2);}catch{/* Optional sound. */}}
-        if(payload.data?.vibration==="1"&&navigator.vibrate)navigator.vibrate([120,70,120]);
+      for(const name of ["notifications","conversations","messages","groupMessages","calls","pushUnread"])void qc.invalidateQueries({queryKey:[name]});
+      const kind=payload.data?.kind,path=payload.data?.path??"/notifications";
+      const call=kind==="audio"||kind==="video";
+      // Don't interrupt the user with a system notification for the chat
+      // they are actively viewing. Keep incoming calls visible.
+      const visible=document.visibilityState==="visible";
+      if(kind==="test"||(visible&&(call||path!==location.pathname+location.search))){
+        const tag=/^cl-[a-z0-9-]{1,80}$/.test(payload.data?.tag??"")?payload.data!.tag:"cl-"+(kind??"activity");
+        const sound=payload.data?.sound==="1";
+        let localSound=false;
+        if(kind!=="test"&&sound&&audio?.state==="running"){try{const osc=audio.createOscillator(),gain=audio.createGain();osc.frequency.value=660;gain.gain.setValueAtTime(0.04,audio.currentTime);gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.18);osc.connect(gain).connect(audio.destination);osc.start();osc.stop(audio.currentTime+0.2);localSound=true;}catch{/* Optional sound. */}}
+        const icon=payload.notification?.icon;
+        const safeIcon=icon&&icon.startsWith(location.origin+"/")?icon:"/favicon.svg";
+        void registration.showNotification(payload.notification?.title??"ConnectLoop",{
+          body:payload.notification?.body??(kind==="test"?"This is your ConnectLoop test notification.":"You have a new notification."),
+          icon:safeIcon,badge:"/api/v1/push/badge.png",tag,
+          ...(kind==="test"?{}:{silent:!sound||localSound}),
+          data:{connectLoopForeground:true,path}
+        }).catch(()=>{});
+        if(kind!=="test"&&payload.data?.vibration==="1"&&navigator.vibrate)navigator.vibrate([120,70,120]);
       }
     });
    }catch{/* The existing notification feed remains available. */}
