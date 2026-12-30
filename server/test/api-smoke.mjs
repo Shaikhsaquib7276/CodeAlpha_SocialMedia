@@ -424,17 +424,35 @@ try {
   const directRoute="/conversations/"+pushConversation.id+"/messages";
   async function readPushEvents(){return (await readFile(pushLog,"utf8")).trim().split("\n").map(JSON.parse);}
   async function waitPush(predicate){for(let i=0;i<60;i++){const events=await readPushEvents();if(events.some(predicate))return events.find(predicate);await new Promise(r=>setTimeout(r,100));}assert.fail("Expected synthetic FCM event missing");}
+  // Clear the previous explicit receipt before checking deterministic grouping.
+  const unreadThread=await prodJson("GET",directRoute);
+  await prodJson("PUT","/conversations/"+pushConversation.id+"/read",{messageId:unreadThread.items[0].id},204);
+  const cleared=await prodJson("GET","/push/unread");
+  assert.equal((await otherJson("GET","/push/unread")).directChats,0);
+  const badgeResponse=await fetch(productionBase+"/push/badge.png",{headers:proxyHeaders});
+  assert.equal(badgeResponse.status,200);
+  assert.match(badgeResponse.headers.get("content-type"),/^image\/png/);
+  assert.equal(Buffer.from(await badgeResponse.arrayBuffer()).subarray(0,8).toString("hex"),"89504e470d0a1a0a");
   const richText="CI explicitly enabled preview";
   await otherJson("POST",directRoute,{clientId:randomUUID(),text:richText},201);
   const rich=await waitPush(e=>e.body===richText);
   assert.equal(rich.title,"CI Push");assert.equal(rich.silent,true);
   assert.equal(rich.tag,observed.find(e=>e.kind==="message").tag,"Conversation alerts replace their own tag");
+  assert.equal(rich.unread,1);
+  const secondRich=await otherJson("POST",directRoute,{clientId:randomUUID(),text:"CI grouped preview"},201);
+  const grouped=await waitPush(e=>e.body==="2 new messages\nCI grouped preview");
+  assert.equal(grouped.unread,2);assert.equal(grouped.tag,rich.tag);
+  assert.equal((await prodJson("GET","/push/unread")).directChats,cleared.directChats+1);
+  await prodJson("PUT","/conversations/"+pushConversation.id+"/read",{messageId:secondRich.id},204);
+  assert.equal((await prodJson("GET","/push/unread")).directChats,cleared.directChats);
+  console.log("Grouped unread notification summaries, badge asset and explicit-receipt navigation count passed.");
+
   await prodJson("PUT","/push/mute",{kind:"message",id:pushConversation.id,muted:true});
   await prodJson("PUT","/push/mute",{kind:"group",id:"000000000000000000000000",muted:true},404);
   await otherJson("POST",directRoute,{clientId:randomUUID(),text:"CI muted direct"},201);
   await otherJson("POST","/groups/"+pushGroup.id+"/messages",{clientId:randomUUID(),text:"CI group sentinel"},201);
-  const groupRich=await waitPush(e=>e.body==="CI Push: CI group sentinel");
-  assert.equal(groupRich.title,"CI Push group");
+  const groupRich=await waitPush(e=>e.body==="2 new messages\nCI Push: CI group sentinel");
+  assert.equal(groupRich.title,"CI Push group");assert.equal(groupRich.unread,2);
   await prodJson("PUT","/push/mute",{kind:"message",id:pushConversation.id,muted:false});
   await prodJson("PATCH","/push/preferences",{message:false});
   await otherJson("POST",directRoute,{clientId:randomUUID(),text:"CI disabled category"},201);
@@ -445,7 +463,7 @@ try {
   await new Promise(r=>setTimeout(r,500));
   await prodJson("PATCH","/push/preferences",{quiet:false});
   await otherJson("POST",directRoute,{clientId:randomUUID(),text:"CI resumed"},201);
-  await waitPush(e=>e.body==="CI resumed");
+  await waitPush(e=>e.body.endsWith("CI resumed"));
   assert.ok(!(await readPushEvents()).some(e=>/CI muted direct|CI disabled category|CI quiet mode/.test(e.body)),"Muted, disabled and quiet alerts must be suppressed");
   await prodJson("PATCH","/push/preferences",{showName:false,showPreview:false,sound:true});
   // Force only the disposable synthetic call to expire; two concurrent history
