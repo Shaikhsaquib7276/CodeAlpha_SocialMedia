@@ -22,3 +22,6 @@ Added MP4/WebM selection, bounded temporary-file upload, authenticated Media3 pl
 
 ## v0.6.1 build stabilization
 Fixed Socket.IO builder compilation failure by setting inherited OkHttp factories on options. Added APK signature verification and emulator launch smoke test before APK upload. Updated message time display and scrollable feed filters. Runtime tests for accounts, media, and calls remain separate.
+
+## v0.7.0 group and push integration
+Native group list, create using mutual contacts, text messaging and explicit read markers via existing phase4 APIs. Group refresh currently uses foreground polling; group management and media attachments pending. Firebase service and opt-in device registration require registering com.connectloop.nativeapp in the SAME Firebase project as the existing server, adding app/google-services.json locally or repository Actions secret FIREBASE_ANDROID_CONFIG (raw JSON). Build without it remains supported. Push data are generic, no lock-screen message contents, no incoming call UX; delivery/permissions/token rotation must be tested. No production server changes.

@@ -35,7 +35,7 @@ class Api(context: Context) {
             val b = Request.Builder().url("https://connectloop.onrender.com/api/v1" + path)
                 .header("Accept", "application/json")
             if (method != "GET") b.header("X-CSRF-Token", csrf)
-            val payload = if (method == "GET" || method == "DELETE") null else
+            val payload = if (method == "GET" || (method == "DELETE" && body == null)) null else
                 (body ?: JSONObject()).toString().toRequestBody("application/json".toMediaType())
             client.newCall(b.method(method, payload).build()).execute().use { response ->
                 val raw = response.body?.string().orEmpty()

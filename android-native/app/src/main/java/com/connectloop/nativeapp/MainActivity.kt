@@ -126,6 +126,10 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     var profileBio by remember { mutableStateOf("") }
     var privateProfile by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val pushPrefs = remember { context.getSharedPreferences("push_preferences", android.content.Context.MODE_PRIVATE) }
+    var pushEnabled by remember { mutableStateOf(pushPrefs.getBoolean("enabled", false)) }
+    var pushStatus by remember { mutableStateOf("") }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) { pushEnabled = true; pushPrefs.edit().putBoolean("enabled", true).apply() } else pushStatus = "Notification permission denied." }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) { photo = it; video = null } }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) { video = it; photo = null } }
     val listState = rememberLazyListState()
@@ -161,6 +165,11 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
         val socket = if (user != null && foreground) api.realtime { events.tryEmit(it) } else null
         socket?.connect()
         onDispose { socket?.off(); socket?.disconnect(); connected = false }
+    }
+    LaunchedEffect(user?.optString("id"), foreground, pushEnabled) {
+        if (user != null && foreground && pushEnabled) {
+            try { PushSupport.register(context, api); pushStatus = "Device registered for push." } catch (e: CancellationException) { throw e } catch (e: Exception) { pushStatus = e.message ?: "Push unavailable." }
+        }
     }
     LaunchedEffect(events) {
         events.collect { event ->
@@ -319,6 +328,8 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     } }) { Text("Send read receipt") }
                 }
                 if (tab == "Activity" && thread == null) TextButton(enabled = !busy, onClick = { run { api.request("/notifications/read-all", "PATCH"); load() } }) { Text("Mark all read") }
+                if (tab == "Chats" && thread == null) TextButton(enabled = !busy, onClick = { tab = "Groups"; rows = emptyList(); draft = ""; photo = null; video = null }) { Text("Group chats") }
+                if (tab == "Groups") TextButton(enabled = !busy, onClick = { tab = "Chats"; run { load() } }) { Text("Direct chats") }
                 if (tab == "People" && thread == null) {
                     OutlinedTextField(query, { query = it }, label = { Text("Search people") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(enabled = !busy, onClick = { run { load() } }) { Text("Search") }
@@ -333,11 +344,21 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                         }
                     }
                     Button(enabled = !busy, onClick = { profileName = user!!.optString("displayName"); profileBio = user!!.optString("bio"); privateProfile = user!!.optBoolean("privateAccount"); editProfile = true }) { Text("Edit profile") }
+                    Text("Notifications", fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text("Device push notifications", Modifier.weight(1f)); Switch(pushEnabled, { enabled ->
+                        if (!enabled) { pushEnabled = false; pushPrefs.edit().putBoolean("enabled", false).apply(); run { PushSupport.unregister(context, api); pushStatus = "Push disabled." } }
+                        else if (!PushSupport.available(context)) pushStatus = "Android Firebase configuration missing."
+                        else if (android.os.Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        else { pushEnabled = true; pushPrefs.edit().putBoolean("enabled", true).apply() }
+                    }) }
+                    if (pushStatus.isNotBlank()) Text(pushStatus, style = MaterialTheme.typography.labelSmall)
                     Text("Appearance", fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("System", "Light", "Dark").forEach { choice -> FilterChip(selected = appearance == choice, onClick = { onAppearance(choice) }, label = { Text(choice) }) }
                     }
                     Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); user = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
+                } else if (tab == "Groups" && thread == null) {
+                    GroupsScreen(api, user!!.optString("id"), foreground, Modifier.weight(1f))
                 } else {
                     if (tab == "Feed" && thread == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("discover" to "For you", "following" to "Following", "saved" to "Saved", "reels" to "Reels").forEach { (value, label) -> FilterChip(selected = feedMode == value, enabled = !busy, onClick = { feedMode = value; run { load() } }, label = { Text(label) }) }
@@ -443,7 +464,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                 NavigationBar {
                     val destinations = listOf("Feed" to Icons.Default.Home, "Chats" to Icons.Default.Email, "People" to Icons.Default.Search, "Activity" to Icons.Default.Notifications, "Profile" to Icons.Default.Person)
                     destinations.forEach { (target, image) ->
-                        NavigationBarItem(selected = tab == target, enabled = !busy, onClick = {
+                        NavigationBarItem(selected = tab == target || (tab == "Groups" && target == "Chats"), enabled = !busy, onClick = {
                             if (tab != target) { tab = target; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; run { load() } }
                         }, icon = { BadgedBox(badge = { if (target == "Chats" && unreadChats > 0) Badge { Text(unreadChats.toString()) } }) { Icon(image, contentDescription = target) } }, label = { Text(target) })
                     }

@@ -23,6 +23,11 @@ jobs:
         with:
           packages: 'platform-tools'
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Optional Android Firebase configuration
+        env:
+          FIREBASE_ANDROID_CONFIG: ${{ secrets.FIREBASE_ANDROID_CONFIG }}
+        run: |
+          if [ -n "$FIREBASE_ANDROID_CONFIG" ]; then printf "%s" "$FIREBASE_ANDROID_CONFIG" > android-native/app/google-services.json; fi
       - name: Compile and lint native app
         working-directory: android-native
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug

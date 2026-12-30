@@ -1,0 +1,97 @@
+package com.connectloop.nativeapp
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+@Composable
+fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifier = Modifier) {
+    var groups by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var group by remember { mutableStateOf<JSONObject?>(null) }
+    var messages by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var eligible by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var creating by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var name by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf("") }
+    var sendId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    suspend fun refresh() {
+        val current = group
+        if (current == null) groups = api.request("/groups").items()
+        else messages = api.request("/groups/" + current.getString("id") + "/messages").items().reversed()
+    }
+    fun action(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true; error = ""
+        scope.launch { try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "Group request failed." } finally { busy = false } }
+    }
+    LaunchedEffect(group?.optString("id"), foreground, busy) {
+        if (!foreground || busy) return@LaunchedEffect
+        while (true) {
+            try { refresh() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "Refresh failed." }
+            delay(8000)
+        }
+    }
+    BackHandler(group != null && !busy) { group = null; messages = emptyList(); draft = "" }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+        if (group == null) {
+            Button(enabled = !busy, onClick = { action { eligible = api.request("/groups/eligible").items(); selected = emptySet(); name = ""; creating = true } }) { Text("New group") }
+            LazyColumn(Modifier.weight(1f)) {
+                items(groups) { item ->
+                    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(item.optString("name"), style = MaterialTheme.typography.titleMedium)
+                            Text((item.optJSONArray("members")?.length() ?: 0).toString() + " members")
+                            TextButton(enabled = !busy && item.optBoolean("available"), onClick = { messages = emptyList(); group = item; draft = ""; sendId = UUID.randomUUID().toString() }) { Text("Open group") }
+                        }
+                    }
+                }
+            }
+        } else {
+            Text(group!!.optString("name"), style = MaterialTheme.typography.titleLarge)
+            TextButton(enabled = !busy, onClick = { group = null; messages = emptyList(); draft = "" }) { Text("All groups") }
+            LazyColumn(Modifier.weight(1f)) { items(messages) { item ->
+                Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) { Column(Modifier.padding(10.dp)) {
+                    Text(if (item.optString("senderId") == userId) "You" else item.optString("sender"), style = MaterialTheme.typography.labelMedium)
+                    Text(item.optString("text"))
+                    if (item.optString("senderId") == userId) Text("Read by " + item.optInt("readBy"), style = MaterialTheme.typography.labelSmall)
+                } }
+            } }
+            TextButton(enabled = !busy && messages.isNotEmpty(), onClick = { action { api.request("/groups/" + group!!.getString("id") + "/read", "PUT", json("messageId" to messages.last().getString("id"))); refresh() } }) { Text("Mark read") }
+            OutlinedTextField(draft, { draft = it; sendId = UUID.randomUUID().toString() }, label = { Text("Message") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
+            Button(enabled = !busy && draft.isNotBlank() && draft.length <= 2000, onClick = { action {
+                api.request("/groups/" + group!!.getString("id") + "/messages", "POST", json("clientId" to sendId, "text" to draft.trim()))
+                draft = ""; sendId = UUID.randomUUID().toString(); refresh()
+            } }) { Text("Send") }
+        }
+    }
+    if (creating) AlertDialog(onDismissRequest = { if (!busy) creating = false }, title = { Text("Create group") }, text = {
+        Column {
+            OutlinedTextField(name, { name = it }, label = { Text("Group name") })
+            Text("Select mutual contacts (up to 11).")
+            LazyColumn(Modifier.heightIn(max = 240.dp)) { items(eligible) { person ->
+                val id = person.getString("id")
+                Row { Checkbox(id in selected, { checked -> if (!checked) selected = selected - id else if (selected.size < 11) selected = selected + id }); Text(person.optString("displayName"), Modifier.padding(top = 12.dp)) }
+            } }
+        }
+    }, confirmButton = { TextButton(enabled = !busy && name.isNotBlank() && name.length <= 60 && selected.isNotEmpty(), onClick = { action {
+        api.request("/groups", "POST", json("name" to name.trim(), "members" to JSONArray(selected.toList())))
+        creating = false; refresh()
+    } }) { Text("Create") } }, dismissButton = { TextButton(enabled = !busy, onClick = { creating = false }) { Text("Cancel") } })
+}
