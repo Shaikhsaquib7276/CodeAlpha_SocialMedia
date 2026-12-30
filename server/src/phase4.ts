@@ -437,7 +437,7 @@ phase4.post(
     }
     for (const id of g.members) void signal(String(id));
     res.status(201).json({ id: String(m._id) });
-    if(created)for(const member of g.members)if(!same(member,viewer))void pushToUser(String(member),"group","/groups",String(viewer));
+    if(created)for(const member of g.members)if(!same(member,viewer))void pushToUser(String(member),"group","/groups?chat="+g._id,String(viewer),{chatId:String(g._id),groupName:g.name,text:d.text});
   }),
 );
 phase4.put(
