@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      CONNECTLOOP_ANDROID_ORIGIN: ${{ inputs.origin || vars.CONNECTLOOP_ANDROID_ORIGIN || 'https://example.invalid' }}
+      CONNECTLOOP_ANDROID_ORIGIN: ${{ inputs.origin || vars.CONNECTLOOP_ANDROID_ORIGIN || 'https://connectloop.onrender.com' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -26,6 +26,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Build debug APK and lint
