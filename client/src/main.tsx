@@ -125,11 +125,27 @@ function Busy({ children = "Loading…" }: { children?: ReactNode }) {
     </div>
   );
 }
+const googleErrors:Record<string,string>={existing:"This email already has an account. Sign in with your password, then connect Google in Settings.",invalid:"Google sign-in expired or was invalid. Please try again.",canceled:"Google sign-in was canceled.",provider:"Google sign-in is temporarily unavailable.",unverified:"Use a verified Gmail or Google Workspace account, or sign up with email.",unavailable:"Account unavailable.",link:"Could not connect Google. Use the Google account matching your registered email.",linked:"Google account connected."};
+function useGoogleResult(){
+ const [notice,setNotice]=useState(()=>{const code=new URLSearchParams(location.hash.slice(1)).get("google");return code?googleErrors[code]??"Google sign-in could not be completed.":"";});
+ useEffect(()=>{if(location.hash.startsWith("#google="))history.replaceState(null,"",location.pathname+location.search);},[]);
+ return [notice,setNotice] as const;
+}
+function GoogleMark(){return <span className="cl-google-mark" aria-hidden="true">G</span>;}
+function GoogleConnection({user}:{user:User}){
+ const q=useQuery({queryKey:["googleConfig",user.id],queryFn:()=>api<{enabled:boolean;linked:boolean}>("/auth/google/config")});
+ const [notice,setNotice]=useGoogleResult(),[busy,setBusy]=useState(false);
+ return <section className="card contentcard"><h2>Connected sign-in</h2>{q.isPending?<p>Checking Google connection…</p>:q.error?<p className="error">Could not check Google connection.</p>:q.data?.linked?<p role="status">Google account connected.</p>:q.data?.enabled?<form className="formstack" onSubmit={async e=>{e.preventDefault();const password=String(new FormData(e.currentTarget).get("password")??"");setBusy(true);setNotice("");try{const result=await api<{url:string}>("/auth/google/link","POST",{password});window.location.assign(result.url);}catch(e){setNotice(errorText(e));setBusy(false);}}}><p className="small">Connect the Google account matching your registered email. Confirm your ConnectLoop password first.</p><label>Current password<input className="field" name="password" type="password" required autoComplete="current-password" maxLength={72}/></label><button className="cl-google-button" disabled={busy}><GoogleMark/> Connect Google</button></form>:<p className="small">Google sign-in is not configured yet.</p>}{notice&&<p role="status">{notice}</p>}</section>;
+}
 function Auth({ onAuth }: { onAuth: (s: Session) => void }) {
   const [register, setRegister] = useState(false),
     [recover, setRecover] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null);
+  const [googleNotice,setGoogleNotice]=useGoogleResult();
+  const [showPassword,setShowPassword]=useState(false);
+  const google=useQuery({queryKey:["publicGoogleConfig"],queryFn:()=>api<{enabled:boolean}>("/auth/google/config")});
+  async function googleSignIn(){setBusy(true);setGoogleNotice("");setError(null);try{const fresh=await api<Session>("/auth/session");if(fresh.user){onAuth(fresh);return;}setToken(fresh.csrf);const result=await api<{url:string}>("/auth/google/start","POST");window.location.assign(result.url);}catch(e){setError(e);setBusy(false);}}
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.currentTarget));
@@ -211,13 +227,14 @@ function Auth({ onAuth }: { onAuth: (s: Session) => void }) {
             <input
               className="field"
               name="password"
-              type="password"
+              type={showPassword?"text":"password"}
               autoComplete={register ? "new-password" : "current-password"}
               minLength={register ? 12 : 1}
               maxLength={72}
               required
             />
           </label>
+          <label className="cl-auth-show"><input type="checkbox" checked={showPassword} onChange={e=>setShowPassword(e.target.checked)}/> Show password</label>
           {register && (
             <small className="small">Use at least 12 characters.</small>
           )}
@@ -226,6 +243,8 @@ function Auth({ onAuth }: { onAuth: (s: Session) => void }) {
             {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
           </button>
         </form>
+        {googleNotice&&<p role="status" className="small">{googleNotice}</p>}
+        {google.data?.enabled&&<><div className="cl-auth-or"><span>OR</span></div><button type="button" className="cl-google-button" disabled={busy} onClick={()=>void googleSignIn()}><GoogleMark/>{register?"Sign up with Google":"Continue with Google"}</button></>}
         {!register && (
           <button className="link" onClick={() => setRecover(true)}>
             Forgot password?
@@ -1106,6 +1125,7 @@ function Shell({
   const activityBadge=hasUnread?<span className="cl-nav-count" aria-label="Unread notifications">{countLabel(activityUnread)}{notices.hasNextPage&&activityUnread<=99?"+":""}</span>:null;
   const [moreOpen,setMoreOpen]=useState(false);
   useEffect(()=>{setMoreOpen(false);window.scrollTo(0,0);},[location.pathname]);
+  const messagePage=location.pathname==="/messages"||location.pathname.startsWith("/messages/");
   const conversationPage=/^\/messages\/[^/]+$/.test(location.pathname), callPage=location.pathname==="/calls";
   const dark=theme==="dark"||(theme==="system"&&systemDark);
   useEffect(()=>{const media=window.matchMedia("(prefers-color-scheme: dark)");const change=()=>setSystemDark(media.matches);media.addEventListener("change",change);return()=>media.removeEventListener("change",change);},[]);
@@ -1151,7 +1171,7 @@ function Shell({
     }
   }
   return (
-    <div className={"layout"+(conversationPage?" cl-thread-page":"")+(callPage?" cl-call-page":"")+(location.pathname==="/reels"?" cl-reels-layout":"")+(location.pathname==="/admin"?" cl-admin-layout":"")}>
+    <div className={"layout"+(messagePage?" cl-messages-layout":"")+(conversationPage?" cl-thread-page":"")+(callPage?" cl-call-page":"")+(location.pathname==="/reels"?" cl-reels-layout":"")+(location.pathname==="/admin"?" cl-admin-layout":"")}>
       <aside className="side">
         <Brand />
         <div className="tagline">A little closer, every day.</div>
@@ -1250,7 +1270,7 @@ function Shell({
             path="/settings"
             element={
               <>
-                <PushSettings userId={user.id}/>
+                <GoogleConnection user={user}/><PushSettings userId={user.id}/>
                 <ThemePicker theme={theme} onChange={setTheme}/>
                 <VerifyEmail user={user} />
                 <ProfilePhotos user={user} onUser={onUser} />
