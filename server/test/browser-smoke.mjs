@@ -208,6 +208,24 @@ try {
   await p.getByRole("link",{name:shared,exact:true}).click();
   await p.getByText("Share this post",{exact:true}).waitFor();
   console.log("Mobile chat preview and clickable shared post link passed.");
+  await p.goto(origin+"/notifications");
+  await p.locator(".cl-activity-row.unread").first().waitFor();
+  const unreadBefore=await p.locator(".cl-activity-row.unread").count();
+  await p.getByRole("button",{name:"Mark read",exact:true}).first().click();
+  await p.waitForFunction(n=>document.querySelectorAll(".cl-activity-row.unread").length<n,unreadBefore);
+  await p.getByRole("button",{name:"Mark all read",exact:true}).click();
+  await p.waitForFunction(()=>document.querySelectorAll(".cl-activity-row.unread").length===0);
+  await p.getByRole("button",{name:/^Unread/}).click();
+  await p.getByText("You're all caught up",{exact:true}).waitFor();
+  console.log("Mobile notification cards, individual read and mark all read passed.");
+  await p.goto(origin+"/calls");
+  await p.getByRole("textbox",{name:"Search contacts",exact:true}).fill("Browser b");
+  await p.getByRole("button",{name:"Audio call with Browser b",exact:true}).waitFor();
+  assert.equal(await p.locator(".cl-call-contacts .cl-call-person").count(),1);
+  await p.getByRole("button",{name:"Clear search",exact:true}).click();
+  await p.getByRole("button",{name:"Missed",exact:true}).click();
+  assert.equal(await p.getByRole("button",{name:"Missed",exact:true}).getAttribute("aria-pressed"),"true");
+  console.log("Mobile searchable call contacts and recent call filter passed.");
   const q=await b.ctx.newPage();
   for (const kind of ["audio","video"]){
     await Promise.all([p.goto(origin+"/calls?conversation="+conversation.id),q.goto(origin+"/calls")]);
