@@ -25,3 +25,6 @@ Fixed Socket.IO builder compilation failure by setting inherited OkHttp factorie
 
 ## v0.7.0 group and push integration
 Native group list, create using mutual contacts, text messaging and explicit read markers via existing phase4 APIs. Group refresh currently uses foreground polling; group management and media attachments pending. Firebase service and opt-in device registration require registering com.connectloop.nativeapp in the SAME Firebase project as the existing server, adding app/google-services.json locally or repository Actions secret FIREBASE_ANDROID_CONFIG (raw JSON). Build without it remains supported. Push data are generic, no lock-screen message contents, no incoming call UX; delivery/permissions/token rotation must be tested. No production server changes.
+
+## v0.7.1 encrypted offline snapshots
+SQLite with Android Keystore AES-GCM encrypted JSON page payloads, per-account keys in lookup, max 30 pages / one-hour retention, cleared on logout and invalid session. Read-only fallback for feed, inbox and direct thread when network I/O fails during an authenticated app session. No offline sign-in, queued sends, media caching, or Room migration. Not end-to-end encryption. Firebase auto-init disabled until explicit token registration. Tests pending.

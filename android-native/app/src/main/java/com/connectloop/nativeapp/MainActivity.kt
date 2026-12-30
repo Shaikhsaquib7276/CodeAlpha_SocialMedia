@@ -79,6 +79,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf<JSONObject?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var cachedContent by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var info by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("Login") }
@@ -141,7 +142,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             try { block() } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (e is ApiException && e.status == 401 && user != null) {
-                    api.clearSession(); user = null; rows = emptyList(); thread = null; draft = ""; password = ""; mode = "Login"
+                    api.clearSession(); cachedContent = false; user = null; rows = emptyList(); thread = null; draft = ""; password = ""; mode = "Login"
                 }
                 error = e.message ?: "Connection failed. Try again."
             }
@@ -150,13 +151,30 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     }
     suspend fun load() {
         val id = thread?.optString("id")
-        rows = when {
-            id != null -> api.request("/conversations/$id/messages").let { page -> ownSeen = page.optString("ownLastSeenId").takeUnless { it == "null" }.orEmpty(); page.items().reversed() }
-            tab == "Feed" -> api.request("/feed?mode=$feedMode").let { nextCursor = it.optString("nextCursor").takeIf { v -> v.isNotBlank() && v != "null" }; it.items() }
-            tab == "Chats" -> api.request("/conversations").items()
-            tab == "Activity" -> api.request("/notifications").items()
-            tab == "People" -> api.request("/users?q=" + java.net.URLEncoder.encode(query, "UTF-8")).items()
-            else -> emptyList()
+        val path = when {
+            id != null -> "/conversations/$id/messages"
+            tab == "Feed" -> "/feed?mode=$feedMode"
+            tab == "Chats" -> "/conversations"
+            else -> null
+        }
+        if (path != null) {
+            val owner = user?.optString("id") ?: return
+            val (page, cached) = api.cachedPage(owner,path)
+            cachedContent = cached
+            if (id != null) {
+                ownSeen = page.optString("ownLastSeenId").takeUnless { it == "null" }.orEmpty()
+                rows = page.items().reversed()
+            } else {
+                if (tab == "Feed") nextCursor = page.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" && !cached }
+                rows = page.items()
+            }
+        } else {
+            cachedContent = false
+            rows = when(tab) {
+                "Activity" -> api.request("/notifications").items()
+                "People" -> api.request("/users?q=" + java.net.URLEncoder.encode(query, "UTF-8")).items()
+                else -> emptyList()
+            }
         }
     }
     BackHandler(enabled = thread != null && !busy) { thread = null; draft = ""; photo = null; video = null; editingPost = null; rows = emptyList(); run { load() } }
@@ -211,7 +229,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
     }
     LaunchedEffect(thread?.optString("id"), rows, foreground, listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index) {
         val id = thread?.optString("id") ?: return@LaunchedEffect
-        if (!foreground || rows.isEmpty() || listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index != rows.lastIndex) return@LaunchedEffect
+        if (cachedContent || !foreground || rows.isEmpty() || listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index != rows.lastIndex) return@LaunchedEffect
         val latest = rows.lastOrNull { it.optString("senderId") != user?.optString("id") && !it.optBoolean("deleted") }?.optString("id") ?: return@LaunchedEffect
         if (latest <= ownSeen) return@LaunchedEffect
         try {
@@ -254,6 +272,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                 Text("ConnectLoop", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (cachedContent && user != null) Text("Offline snapshot — refresh to reconnect. Changes are not queued.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             AnimatedVisibility(error.isNotEmpty()) { Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) { Text(error, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer) } }
             if (info.isNotEmpty()) Text(info)
             if (starting) {
@@ -356,7 +375,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("System", "Light", "Dark").forEach { choice -> FilterChip(selected = appearance == choice, onClick = { onAppearance(choice) }, label = { Text(choice) }) }
                     }
-                    Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); user = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
+                    Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); cachedContent = false; (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancelAll(); user = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
                 } else if (tab == "Groups" && thread == null) {
                     GroupsScreen(api, user!!.optString("id"), foreground, Modifier.weight(1f))
                 } else {

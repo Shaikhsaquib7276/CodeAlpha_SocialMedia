@@ -14,6 +14,7 @@ import io.socket.client.Socket
 
 class Api(context: Context) {
     private val vault = SessionVault(context.applicationContext)
+    private val pageCache = PageCache(context.applicationContext)
     private val cookies = mutableMapOf<String, Cookie>().apply { vault.load()?.let { put(it.name, it) } }
     private val client = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
@@ -109,8 +110,20 @@ class Api(context: Context) {
         } finally { temp.delete() }
     }
     internal fun mediaClient(): OkHttpClient = client
+    suspend fun cachedPage(owner: String, path: String): Pair<JSONObject, Boolean> {
+        require(owner.isNotBlank())
+        require(path.startsWith("/feed?") || path == "/conversations" || path.matches(Regex("/conversations/[a-fA-F0-9]{24}/messages")))
+        return try {
+            val fresh = request(path)
+            withContext(Dispatchers.IO) { pageCache.save(owner,path,fresh) }
+            fresh to false
+        } catch (e: java.io.IOException) {
+            val cached = withContext(Dispatchers.IO) { pageCache.read(owner,path) } ?: throw e
+            cached to true
+        }
+    }
     suspend fun session() = request("/auth/session")
-    suspend fun clearSession() = withContext(Dispatchers.IO) { cookies.clear(); vault.clear(); csrf = "" }
+    suspend fun clearSession() = withContext(Dispatchers.IO) { cookies.clear(); vault.clear(); pageCache.wipe(); csrf = "" }
 }
 class ApiException(val status: Int, message: String) : Exception(message)
 fun json(vararg pairs: Pair<String, Any>): JSONObject = JSONObject().apply { pairs.forEach { put(it.first, it.second) } }
