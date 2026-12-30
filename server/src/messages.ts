@@ -115,7 +115,7 @@ messageRouter.get(
       ]);
       if(!u)continue;
       // Private seen state clears the inbox without disclosing read receipts.
-      const seen=receipt?.lastSeenId??receipt?.lastReadId;
+      const seen=[receipt?.lastSeenId,receipt?.lastReadId].filter(Boolean).sort((a,b)=>String(a).localeCompare(String(b))).at(-1);
       const unread=await Message.countDocuments({conversationId:c._id,senderId:other,deletedAt:{$exists:false},
         ...(seen?{_id:{$gt:seen}}:{})});
       items.push({
@@ -164,7 +164,7 @@ messageRouter.get(
         ),
       nextCursor: rows.length > 50 ? String(rows[49]._id) : null,
       ownLastReadId: ownReceipt?.lastReadId ? String(ownReceipt.lastReadId) : null,
-      ownLastSeenId: ownReceipt?.lastSeenId ? String(ownReceipt.lastSeenId) : ownReceipt?.lastReadId ? String(ownReceipt.lastReadId) : null,
+      ownLastSeenId: [ownReceipt?.lastSeenId,ownReceipt?.lastReadId].filter(Boolean).map(String).sort().at(-1)??null,
     });
   }),
 );
