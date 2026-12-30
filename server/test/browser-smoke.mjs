@@ -82,6 +82,8 @@ try {
     // In CI only, require relay connectivity and observe real browser stats.
     await ctx.addInitScript(()=>{
       window.__ciPeers=[];
+      window.__ciCallChanges=0;
+      window.addEventListener("cl:call-changed",()=>window.__ciCallChanges++);
       const Native=window.RTCPeerConnection;
       window.RTCPeerConnection=new Proxy(Native,{
         construct(target,args){
@@ -142,7 +144,7 @@ try {
   await a.api("PUT","/users/"+c.user.id+"/follow",undefined,204);
   await c.api("PUT","/users/"+a.user.id+"/follow",undefined,204);
   await p.goto(origin+"/groups");
-  await p.getByText("Group name",{exact:true}).locator("input").fill("Browser group");
+  await p.getByLabel("Group name",{exact:true}).fill("Browser group");
   await p.getByRole("button",{name:"Add Browser b",exact:true}).click();
   await p.getByRole("button",{name:"Add Browser c",exact:true}).click();
   await p.getByRole("button",{name:"Create group",exact:true}).click();
@@ -219,6 +221,7 @@ try {
       }
       throw err;
     }
+    assert.ok(await p.evaluate(()=>window.__ciCallChanges>0),"Socket.IO call change event received");
     await p.getByRole("button",{name:"Mute",exact:true}).click();
     await p.getByRole("button",{name:"Unmute",exact:true}).click();
     if(kind==="video"){
