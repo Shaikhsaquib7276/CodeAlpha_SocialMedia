@@ -9,6 +9,7 @@ import { callsRouter, initCalls } from "./calls.js";
 import {adminRouter} from "./admin.js";
 import { messageRouter } from "./messages.js";
 import { notificationRouter } from "./notifications.js";
+import {pushRouter,initPush} from "./push.js";
 import type { ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import session from "express-session";
@@ -40,8 +41,9 @@ app.use(
         "style-src": ["'self'", "'unsafe-inline'"],
         "img-src": ["'self'", "data:"],
         "media-src": ["'self'", "blob:"],
-        "script-src": ["'self'"],
-        "connect-src": ["'self'", config.APP_ORIGIN.replace(/^http/, "ws")],
+        "script-src": ["'self'", "https://www.gstatic.com/firebasejs/10.13.2/"],
+        "worker-src": ["'self'"],
+        "connect-src": ["'self'", config.APP_ORIGIN.replace(/^http/, "ws"), "https://firebaseinstallations.googleapis.com", "https://fcmregistrations.googleapis.com"],
         ...(production ? {} : { "upgrade-insecure-requests": null }),
       },
     },
@@ -121,6 +123,7 @@ app.use(
   mediaRouter,
   messageRouter,
   notificationRouter,
+  pushRouter,
   phase5,
   phase4,
   social,
@@ -130,7 +133,7 @@ app.use("/api", (_req, res) =>
 );
 if (production) {
   const root = fileURLToPath(new URL("../../client/dist/", import.meta.url));
-  app.use(express.static(root,{setHeaders:(res,file)=>{if(file.endsWith("index.html"))res.setHeader("Cache-Control","no-store");}}));
+  app.use(express.static(root,{setHeaders:(res,file)=>{if(file.endsWith("index.html")||file.endsWith("firebase-messaging-sw.js"))res.setHeader("Cache-Control","no-store");}}));
   app.get("*", (_req, res) => res.set("Cache-Control","no-store").sendFile(path.join(root, "index.html")));
 }
 const errors: ErrorRequestHandler = (err, req, res, next) => {
@@ -160,6 +163,7 @@ await Promise.all(Object.values(models).map((model) => model.init()));
 await initPhase4();
 await initPhase5();
 await initCalls();
+await initPush();
 const server = createServer(app);
 const io = attachRealtime(server, sessionMiddleware, store);
 server.listen(config.PORT, () =>

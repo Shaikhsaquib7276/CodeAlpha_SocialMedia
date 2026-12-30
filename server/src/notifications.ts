@@ -3,6 +3,7 @@ import { Notification, User, Follow } from "./models.js";
 import { auth, me, oid, wrap } from "./http.js";
 import { graph, visiblePost } from "./social.js";
 import { signal } from "./realtime.js";
+import {pushToUser} from "./push.js";
 import type { Types } from "mongoose";
 export async function notify(data: {
   recipientId: Types.ObjectId;
@@ -18,7 +19,7 @@ export async function notify(data: {
       { $setOnInsert: data },
       { upsert: true },
     );
-    if (result.upsertedCount) void signal(String(data.recipientId));
+    if (result.upsertedCount) {void signal(String(data.recipientId));void pushToUser(String(data.recipientId),"activity",data.postId?"/posts/"+data.postId:"/notifications",String(data.actorId));}
   } catch {
     console.error("Notification creation failed");
   }

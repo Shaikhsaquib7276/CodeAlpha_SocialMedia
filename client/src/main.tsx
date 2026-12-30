@@ -66,6 +66,7 @@ import { CallsPage, IncomingCallBanner, ResumeCallBanner } from "./calls";
 import {AdminDashboard} from "./admin";
 import {ThemePicker,readTheme,type Theme} from "./themes";
 import {ReelsPage} from "./reels";
+import {PushSettings,usePushRefresh} from "./push";
 import { InterestSettings } from "./phase9";
 import { Bell, Mail } from "lucide-react";
 import {
@@ -1093,6 +1094,7 @@ function Shell({
     [error, setError] = useState<unknown>(null),
     navigate = useNavigate(),
     connected = useRealtime(user.id);
+  usePushRefresh(user.id);
   const location=useLocation();
   const notices=useNotificationFeed();
   const hasUnread=notices.data?.pages.some(p=>p.items.some(n=>!n.read))??false;
@@ -1242,6 +1244,7 @@ function Shell({
             path="/settings"
             element={
               <>
+                <PushSettings userId={user.id}/>
                 <ThemePicker theme={theme} onChange={setTheme}/>
                 <VerifyEmail user={user} />
                 <ProfilePhotos user={user} onUser={onUser} />

@@ -1,0 +1,115 @@
+import {Router} from "express";
+import mongoose,{Schema} from "mongoose";
+import {createHash,createPrivateKey,sign} from "node:crypto";
+import {z} from "zod";
+import rateLimit from "express-rate-limit";
+import {auth,wrap,me,HttpError} from "./http.js";
+import {User,Block} from "./models.js";
+import {config} from "./config.js";
+
+const webSchema=z.object({apiKey:z.string().min(10),projectId:z.string().regex(/^[a-z0-9-]+$/),messagingSenderId:z.string().regex(/^\d+$/),appId:z.string().min(5),authDomain:z.string().optional()});
+const accountSchema=z.object({project_id:z.string(),client_email:z.string().email(),private_key:z.string()});
+function settings(){
+  const {FCM_WEB_CONFIG,FCM_VAPID_PUBLIC_KEY,FCM_SERVICE_ACCOUNT_JSON}=process.env;
+  if(!FCM_WEB_CONFIG&&!FCM_VAPID_PUBLIC_KEY&&!FCM_SERVICE_ACCOUNT_JSON)return null;
+  try{
+    const web=webSchema.parse(JSON.parse(FCM_WEB_CONFIG??"")),account=accountSchema.parse(JSON.parse(FCM_SERVICE_ACCOUNT_JSON??""));
+    const vapid=z.string().regex(/^[A-Za-z0-9_-]{87}$/).parse(FCM_VAPID_PUBLIC_KEY);
+    if(web.projectId!==account.project_id||Buffer.from(vapid,"base64url")[0]!==4)throw Error("Invalid configuration");
+    const key=createPrivateKey(account.private_key);
+    if(key.asymmetricKeyType!=="rsa")throw Error("Invalid key");
+    return {web,account,vapid,key};
+  }catch{console.warn("Web push disabled: invalid or incomplete FCM configuration.");return null;}
+}
+const settingsValue=settings();
+const enabled=!!settingsValue;
+const hash=(value:string)=>createHash("sha256").update(value).digest("hex");
+const pushSchema=new Schema({
+ userId:{type:Schema.Types.ObjectId,required:true,index:true},tokenHash:{type:String,required:true,unique:true},
+ token:{type:String,required:true,select:false},sessionHash:{type:String,required:true,index:true},
+ sessionVersion:{type:Number,required:true},expiresAt:{type:Date,required:true}
+},{timestamps:true});
+pushSchema.index({expiresAt:1},{expireAfterSeconds:0});
+const Device=mongoose.model("PushDevice",pushSchema);
+export const initPush=()=>Device.init();
+export async function unlinkPushSession(sid:string){await Device.deleteMany({sessionHash:hash(sid)});}
+const tokenSchema=z.string().min(40).max(4096).regex(/^[A-Za-z0-9_:\-.]+$/);
+let cached:{value:string;until:number}|undefined, pending:Promise<string>|undefined;
+async function accessToken(){
+ if(cached&&cached.until>Date.now()+60000)return cached.value;
+ if(pending)return pending;
+ pending=(async()=>{
+  if(!settingsValue)throw Error("Push disabled");
+  const now=Math.floor(Date.now()/1000),enc=(v:unknown)=>Buffer.from(JSON.stringify(v)).toString("base64url");
+  const claim=enc({alg:"RS256",typ:"JWT"})+"."+enc({iss:settingsValue.account.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3600});
+  const assertion=claim+"."+sign("RSA-SHA256",Buffer.from(claim),settingsValue.key).toString("base64url");
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}),signal:AbortSignal.timeout(8000)});
+  const data=await response.json();
+  if(!response.ok||typeof data.access_token!=="string")throw Error("FCM authorization failed");
+  cached={value:data.access_token,until:Date.now()+Math.min(Number(data.expires_in)||3600,3600)*1000};
+  return cached.value;
+ })();
+ try{return await pending;}finally{pending=undefined;}
+}
+type Kind="message"|"group"|"audio"|"video"|"activity"|"test";
+const content:Record<Kind,string>={message:"You have a new message.",group:"You have a new group message.",audio:"Incoming audio call. Open ConnectLoop to answer.",video:"Incoming video call. Open ConnectLoop to answer.",activity:"You have new activity.",test:"This is your ConnectLoop test notification."};
+function target(path:string){return /^\/(?:calls|groups|notifications|settings|messages\/[a-f0-9]{24}|posts\/[a-f0-9]{24})$/.test(path)?path:"/notifications";}
+async function deliver(token:string,kind:Kind,path:string){
+ const bearer=await accessToken();
+ const response=await fetch("https://fcm.googleapis.com/v1/projects/"+settingsValue!.web.projectId+"/messages:send",{
+  method:"POST",headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json"},
+  body:JSON.stringify({message:{token,data:{kind,path:target(path)},webpush:{headers:{TTL:kind==="audio"||kind==="video"?"30":"300",Urgency:kind==="audio"||kind==="video"||kind==="message"?"high":"normal"},notification:{title:"ConnectLoop",body:content[kind],icon:config.APP_ORIGIN+"/favicon.svg",tag:"cl-"+kind, data:{path:target(path)}},fcm_options:{link:config.APP_ORIGIN+target(path)}}}}),signal:AbortSignal.timeout(8000)});
+ if(response.ok)return "sent";
+ if(response.status===401)cached=undefined;
+ const data=await response.json().catch(()=>null);
+ if(data?.error?.details?.some((d:any)=>d.errorCode==="UNREGISTERED"))return "gone";
+ console.warn("FCM delivery rejected",{status:response.status});
+ return "failed";
+}
+let activeJobs=0;
+export async function pushToUser(userId:string,kind:Kind,path:string,actorId?:string){
+ if(!enabled||activeJobs>=40||userId===actorId)return;
+ activeJobs++;
+ try{
+  const user=await User.findOne({_id:userId,status:"active"}).select("sessionVersion").lean();
+  if(!user)return;
+  if(actorId&&await Block.exists({$or:[{blockerId:userId,blockedId:actorId},{blockerId:actorId,blockedId:userId}]}))return;
+  const devices=await Device.find({userId,sessionVersion:user.sessionVersion??0,expiresAt:{$gt:new Date()}}).select("+token").sort({updatedAt:-1}).limit(5);
+  await Promise.allSettled(devices.map(async d=>{
+    const result=await deliver(d.token,kind,path);
+    if(result==="gone")await Device.deleteOne({_id:d._id,userId,sessionHash:d.sessionHash});
+  }));
+ }catch{console.warn("Push delivery unavailable.");}finally{activeJobs--;}
+}
+export const pushRouter=Router();
+// Only public Firebase identifiers are served; never the service account.
+pushRouter.get("/push/config.js",(_req,res)=>res.type("application/javascript").send("self.CL_FIREBASE_CONFIG="+JSON.stringify(settingsValue?.web??null)+";"));
+pushRouter.use("/push",auth);
+pushRouter.get("/push/config",(_req,res)=>res.json({enabled,...(settingsValue?{web:settingsValue.web,vapid:settingsValue.vapid}:{})}));
+const limit=rateLimit({windowMs:60000,limit:10,keyGenerator:req=>String(req.session.userId),standardHeaders:true,legacyHeaders:false,message:{error:"Too many push requests."}});
+pushRouter.put("/push/device",limit,wrap(async(req,res)=>{
+ if(!enabled)throw new HttpError(503,"Push notifications are not configured.");
+ const {token}=z.object({token:tokenSchema}).strict().parse(req.body);
+ const userId=me(req),sessionHash=hash(req.sessionID),tokenHash=hash(token);
+ // One browser token is attached to just one signed-in account/session.
+ await Device.findOneAndUpdate({tokenHash},{$set:{userId,token,sessionHash,sessionVersion:req.session.sessionVersion??0,expiresAt:new Date(Date.now()+7*86400000)}},{upsert:true});
+ const older=await Device.find({userId}).sort({updatedAt:-1}).skip(5).select("_id").limit(100);
+ if(older.length)await Device.deleteMany({userId,_id:{$in:older.map(d=>d._id)}});
+ res.json({registered:true});
+}));
+pushRouter.delete("/push/device",wrap(async(req,res)=>{
+ const {token}=z.object({token:tokenSchema}).strict().parse(req.body);
+ await Device.deleteOne({userId:me(req),sessionHash:hash(req.sessionID),tokenHash:hash(token)});
+ res.status(204).end();
+}));
+pushRouter.delete("/push/session",wrap(async(req,res)=>{await unlinkPushSession(req.sessionID);res.status(204).end();}));
+pushRouter.post("/push/test",limit,wrap(async(req,res)=>{
+ if(!enabled)throw new HttpError(503,"Push notifications are not configured.");
+ const {token}=z.object({token:tokenSchema}).strict().parse(req.body);
+ const d=await Device.findOne({userId:me(req),sessionHash:hash(req.sessionID),sessionVersion:req.session.sessionVersion??0,tokenHash:hash(token),expiresAt:{$gt:new Date()}}).select("+token");
+ if(!d)throw new HttpError(404,"Enable notifications on this device first.");
+ let result;try{result=await deliver(d.token,"test","/settings");}catch{throw new HttpError(503,"Push provider unavailable. Check server configuration.");}
+ if(result==="gone"){await Device.deleteOne({_id:d._id});throw new HttpError(409,"Registration expired. Enable notifications again.");}
+ if(result!=="sent")throw new HttpError(503,"Push provider rejected the test.");
+ res.json({accepted:true});
+}));

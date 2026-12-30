@@ -226,6 +226,10 @@ try {
   await p.getByRole("button",{name:"Missed",exact:true}).click();
   assert.equal(await p.getByRole("button",{name:"Missed",exact:true}).getAttribute("aria-pressed"),"true");
   console.log("Mobile searchable call contacts and recent call filter passed.");
+  await p.goto(origin+"/settings");
+  await p.getByRole("heading",{name:"Background notifications"}).waitFor();
+  await p.getByText("Background notifications are not configured by the administrator yet.",{exact:true}).waitFor();
+  console.log("Optional background notification settings render without Firebase credentials.");
   const q=await b.ctx.newPage();
   for (const kind of ["audio","video"]){
     await Promise.all([p.goto(origin+"/calls?conversation="+conversation.id),q.goto(origin+"/calls")]);
