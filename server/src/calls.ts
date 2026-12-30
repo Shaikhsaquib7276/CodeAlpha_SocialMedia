@@ -6,6 +6,7 @@ import rateLimit from "express-rate-limit";
 import { auth, wrap, me, oid, objectId, HttpError, safeUser } from "./http.js";
 import { Conversation, User, Follow, Block } from "./models.js";
 import { config } from "./config.js";
+import { signal } from "./realtime.js";
 import {
   RING_MS,
   LEASE_MS,
@@ -282,6 +283,7 @@ callsRouter.post(
         purgeAt: new Date(now + HISTORY_MS),
       });
       res.status(201).json(view(c, viewer));
+      void signal(String(other));
     } catch (e: any) {
       if (e.code === 11000)
         throw new HttpError(
