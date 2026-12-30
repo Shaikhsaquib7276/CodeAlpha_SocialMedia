@@ -201,7 +201,7 @@ messageRouter.post(
     );
     notifyPair(viewer, other);
     res.status(201).json(messageView(m, viewer));
-    if(created)void pushToUser(String(other),"message","/messages/"+c._id,String(viewer));
+    if(created)void pushToUser(String(other),"message","/messages/"+c._id,String(viewer),{chatId:String(c._id),text:payload.text,image:!!payload.imageId});
   }),
 );
 messageRouter.get(
