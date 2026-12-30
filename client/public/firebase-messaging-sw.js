@@ -6,7 +6,7 @@ self.addEventListener("notificationclick",event=>{
  event.stopImmediatePropagation();
  event.notification.close();
  const raw=typeof data.path==="string"?data.path:"";
- const path=/^\/(?:calls|groups|notifications|settings|messages\/[a-f0-9]{24}|posts\/[a-f0-9]{24})$/.test(raw)?raw:"/notifications";
+ const path=/^\/(?:calls|groups(?:\?chat=[a-f0-9]{24})?|notifications|settings|messages\/[a-f0-9]{24}|posts\/[a-f0-9]{24})$/.test(raw)?raw:"/notifications";
  const url=new URL(path,self.location.origin).href;
  event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
