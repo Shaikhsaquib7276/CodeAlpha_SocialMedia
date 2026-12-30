@@ -1097,7 +1097,13 @@ function Shell({
   usePushRefresh(user.id);
   const location=useLocation();
   const notices=useNotificationFeed();
-  const hasUnread=notices.data?.pages.some(p=>p.items.some(n=>!n.read))??false;
+  const activityUnread=notices.data?.pages.reduce((total,p)=>total+p.items.filter(n=>!n.read).length,0)??0;
+  const hasUnread=activityUnread>0;
+  const unread=useQuery({queryKey:["pushUnread",user.id],queryFn:()=>api<{directChats:number}>("/push/unread"),refetchInterval:connected?false:15000});
+  const directUnread=unread.data?.directChats??0;
+  const countLabel=(n:number)=>n>99?"99+":String(n);
+  const messageBadge=directUnread>0?<span className="cl-nav-count" aria-label={directUnread+" conversations with unacknowledged messages"}>{countLabel(directUnread)}</span>:null;
+  const activityBadge=hasUnread?<span className="cl-nav-count" aria-label="Unread notifications">{countLabel(activityUnread)}{notices.hasNextPage&&activityUnread<=99?"+":""}</span>:null;
   const [moreOpen,setMoreOpen]=useState(false);
   useEffect(()=>{setMoreOpen(false);window.scrollTo(0,0);},[location.pathname]);
   const conversationPage=/^\/messages\/[^/]+$/.test(location.pathname), callPage=location.pathname==="/calls";
@@ -1124,7 +1130,7 @@ function Shell({
   const nav = links.map(({ to, label, Icon }) => (
     <NavLink key={to} to={to} end={to === "/"} aria-label={label}>
       <Icon size={21} />
-      <span>{label}</span>{label==="Activity"&&hasUnread&&<i className="cl-nav-unread" aria-label="Unread notifications"/>}
+      <span>{label}</span>{label==="Activity"&&activityBadge}{label==="Messages"&&messageBadge}
     </NavLink>
   ));
   const toggle = (
@@ -1283,10 +1289,10 @@ function Shell({
         <div className="footer">ConnectLoop · v1.0</div>
       </aside>
       <nav className="mobilebar" aria-label="Mobile navigation">
-        {links.filter(l=>["Home","Reels","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} end={to==="/"} aria-label={label}><Icon size={22}/><span>{label}</span></NavLink>)}
-        <button className="cl-more-nav" aria-expanded={moreOpen} aria-label="More navigation" onClick={()=>setMoreOpen(v=>!v)}><Plus size={22}/><span>More</span>{hasUnread&&<i className="cl-nav-unread" aria-label="Unread notifications"/>}</button>
+        {links.filter(l=>["Home","Reels","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} end={to==="/"} aria-label={label}><Icon size={22}/><span>{label}</span>{label==="Messages"&&messageBadge}</NavLink>)}
+        <button className="cl-more-nav" aria-expanded={moreOpen} aria-label="More navigation" onClick={()=>setMoreOpen(v=>!v)}><Plus size={22}/><span>More</span>{activityBadge}</button>
       </nav>
-      {moreOpen&&<div className="cl-mobile-more"><button className="cl-more-dismiss" aria-label="Close navigation" onClick={()=>setMoreOpen(false)}/><div className="card cl-more-panel">{links.filter(l=>!["Home","Reels","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} onClick={()=>setMoreOpen(false)}><Icon size={20}/>{label}{label==="Activity"&&hasUnread&&<i className="cl-nav-unread" aria-label="Unread notifications"/>}</NavLink>)}</div></div>}
+      {moreOpen&&<div className="cl-mobile-more"><button className="cl-more-dismiss" aria-label="Close navigation" onClick={()=>setMoreOpen(false)}/><div className="card cl-more-panel">{links.filter(l=>!["Home","Reels","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} onClick={()=>setMoreOpen(false)}><Icon size={20}/>{label}{label==="Activity"&&activityBadge}{label==="Messages"&&messageBadge}</NavLink>)}</div></div>}
     </div>
   );
 }

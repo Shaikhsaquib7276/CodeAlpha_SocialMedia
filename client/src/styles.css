@@ -1731,3 +1731,7 @@ button:disabled{cursor:not-allowed}
 .cl-push-mute .error{position:absolute;top:100%;right:0;z-index:5;max-width:180px;width:max-content;background:var(--surface);padding:6px;border:1px solid var(--line);font-size:11px}
 .cl-push-chatbar{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:6px 0}
 @media(max-width:420px){.cl-chat-top{gap:4px}.cl-chat-top .cl-chat-call{width:33px;height:38px;min-width:33px}.cl-chat-top .cl-chat-avatar{width:32px;height:32px;flex-basis:32px}}
+
+/* Numeric notification badges for direct chats and loaded activity. */
+.cl-nav-count{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--primary);color:var(--surface);font-weight:800;font-size:10px;line-height:1;flex:none;font-variant-numeric:tabular-nums;margin-left:auto}
+.mobilebar>a,.mobilebar>button{position:relative}.mobilebar .cl-nav-count{position:absolute;top:2px;left:calc(50% + 5px);margin:0;min-width:17px;height:17px;font-size:9px;border:1px solid var(--surface)}

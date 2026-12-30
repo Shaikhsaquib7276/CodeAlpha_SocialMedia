@@ -23,9 +23,12 @@ globalThis.fetch=async (input,init)=>{
   assert.equal(typeof message.webpush.notification.title,"string");
   assert.equal(typeof message.webpush.notification.silent,"boolean");
   assert.match(message.webpush.notification.tag,/^cl-/);
+  assert.equal(message.data.tag,message.webpush.notification.tag);
+  assert.match(message.data.unread,/^\d+$/);
+  assert.equal(message.webpush.notification.badge,"https://connectloop-ci.onrender.com/api/v1/push/badge.png");
   assert.ok(message.webpush.fcm_options.link.startsWith("https://connectloop-ci.onrender.com/"));
   // Store only synthetic event type and generic text, not token or credentials.
-  await appendFile(process.env.CI_PUSH_LOG,JSON.stringify({kind:message.data.kind,title:message.webpush.notification.title,body:message.webpush.notification.body,link:message.webpush.fcm_options.link,ttl:message.webpush.headers.TTL,tag:message.webpush.notification.tag,silent:message.webpush.notification.silent,icon:message.webpush.notification.icon})+"\n");
+  await appendFile(process.env.CI_PUSH_LOG,JSON.stringify({kind:message.data.kind,unread:Number(message.data.unread),title:message.webpush.notification.title,body:message.webpush.notification.body,link:message.webpush.fcm_options.link,ttl:message.webpush.headers.TTL,tag:message.webpush.notification.tag,silent:message.webpush.notification.silent,icon:message.webpush.notification.icon})+"\n");
   return Response.json({name:"projects/connectloop-ci/messages/ci"});
  }
  return original(input,init);
