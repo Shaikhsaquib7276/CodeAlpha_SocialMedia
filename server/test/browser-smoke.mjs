@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, networkInterfaces } from "node:os";
+import { createConnection } from "node:net";
 import path from "node:path";
 import http from "node:http";
 import https from "node:https";
@@ -15,13 +16,39 @@ if (process.env.RUN_DISPOSABLE_API_SMOKE !== "1" ||
   throw Error("Browser test requires the disposable CI database.");
 const work = await mkdtemp(path.join(tmpdir(),"cl-browser-"));
 const origin = "https://localhost:4443", upstreamPort=4002;
-let server, proxy, browser;
+let server, proxy, browser, turn;
 try {
   const key = path.join(work,"key.pem"), cert=path.join(work,"cert.pem");
   execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-keyout",key,"-out",cert,"-days","1","-subj","/CN=localhost"],{stdio:"ignore"});
+  // An isolated, authenticated TURN relay on the disposable CI runner.
+  const address=Object.values(networkInterfaces()).flat().find(x=>x?.family==="IPv4"&&!x.internal)?.address;
+  assert.ok(address,"CI runner needs an IPv4 interface");
+  const turnPort=34789, turnUser="ci-"+randomBytes(8).toString("hex"), turnPassword=randomBytes(24).toString("hex");
+  turn=spawn("turnserver",["-n","--listening-ip="+address,"--relay-ip="+address,
+    "--listening-port="+turnPort,"--min-port=49160","--max-port=49200",
+    "--lt-cred-mech","--user="+turnUser+":"+turnPassword,"--realm=connectloop-ci",
+    "--no-cli","--no-tls","--no-dtls","--no-multicast-peers","--fingerprint",
+    "--relay-threads=1","--userdb="+path.join(work,"turn.sqlite"),"--pidfile="+path.join(work,"turn.pid"),
+    "--log-file=stdout","--simple-log"],{stdio:"ignore"});
+  let relayReady=false;
+  for(let i=0;i<40;i++){
+    if(turn.exitCode!==null)throw Error("CI TURN relay exited");
+    relayReady=await new Promise(resolve=>{
+      const socket=createConnection({host:address,port:turnPort});
+      const finish=ok=>{socket.destroy();resolve(ok);};
+      socket.setTimeout(500);
+      socket.once("connect",()=>finish(true));
+      socket.once("timeout",()=>finish(false));
+      socket.once("error",()=>finish(false));
+    });
+    if(relayReady)break;
+    await new Promise(r=>setTimeout(r,250));
+  }
+  assert.ok(relayReady,"CI TURN relay started");
   server=spawn(process.execPath,["server/dist/index.js"],{
     env:{...process.env,NODE_ENV:"production",PORT:String(upstreamPort),TRUST_PROXY:"1",
-      APP_ORIGIN:origin,MEDIA_STORAGE:"local",MEDIA_DIR:path.join(work,"media")},
+      APP_ORIGIN:origin,MEDIA_STORAGE:"local",MEDIA_DIR:path.join(work,"media"),
+      CALL_TURN_URL:"turn:"+address+":"+turnPort+"?transport=udp",CALL_TURN_USERNAME:turnUser,CALL_TURN_CREDENTIAL:turnPassword},
     stdio:"inherit"
   });
   let ready=false;
@@ -46,11 +73,24 @@ try {
   await once(proxy,"listening");
   browser=await chromium.launch({channel:"chrome",headless:true,args:[
     "--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream",
-    "--autoplay-policy=no-user-gesture-required","--disable-features=WebRtcHideLocalIpsWithMdns"
+    "--autoplay-policy=no-user-gesture-required","--disable-features=WebRtcHideLocalIpsWithMdns",
+    "--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"
   ]});
   const prefix="br"+randomBytes(5).toString("hex");
   async function account(suffix){
     const ctx=await browser.newContext({ignoreHTTPSErrors:true,permissions:["camera","microphone"]});
+    // In CI only, require relay connectivity and observe real browser stats.
+    await ctx.addInitScript(()=>{
+      window.__ciPeers=[];
+      const Native=window.RTCPeerConnection;
+      window.RTCPeerConnection=new Proxy(Native,{
+        construct(target,args){
+          const pc=Reflect.construct(target,[{...(args[0]??{}),iceTransportPolicy:"relay"},...args.slice(1)]);
+          window.__ciPeers.push(pc);
+          return pc;
+        }
+      });
+    });
     const session=await ctx.request.get(origin+"/api/v1/auth/session");
     assert.equal(session.status(),200);
     const s=await session.json();
@@ -89,16 +129,44 @@ try {
     await Promise.all([p.goto(origin+"/calls?conversation="+conversation.id),q.goto(origin+"/calls")]);
     await p.getByRole("button",{name:kind==="audio"?"Audio call":"Video call",exact:true}).click();
     await q.getByRole("button",{name:"Accept",exact:true}).click({timeout:35000});
-    for(const page of [p,q]){
-      await page.getByRole("button",{name:"Mute",exact:true}).waitFor({timeout:90000});
-      await page.waitForFunction(kind=>{
-        const v=document.querySelector("video[aria-label='Remote call media']");
-        const stream=v?.srcObject;
-        return stream instanceof MediaStream && stream.getAudioTracks().some(t=>t.readyState==="live") &&
-          (kind==="audio" || (stream.getVideoTracks().some(t=>t.readyState==="live") && v.videoWidth>0)) &&
-          v.currentTime>0.2;
-      },kind,{timeout:90000});
-      assert.ok(await page.getByRole("button",{name:"Mute",exact:true}).isEnabled());
+    try {
+      await Promise.all([p,q].map(async page=>{
+        await page.waitForFunction(async kind=>{
+          const pc=window.__ciPeers?.at(-1);
+          const element=document.querySelector("[aria-label='Remote call media']");
+          const stream=element?.srcObject;
+          if(!pc || pc.connectionState!=="connected" || !(stream instanceof MediaStream))return false;
+          const stats=[...(await pc.getStats()).values()];
+          const received=stats.filter(s=>s.type==="inbound-rtp" && s.bytesReceived>0 && s.packetsReceived>0);
+          const transport=stats.find(s=>s.type==="transport"&&s.selectedCandidatePairId);
+          const pair=stats.find(s=>s.id===transport?.selectedCandidatePairId);
+          const relay=stats.find(s=>s.id===pair?.localCandidateId);
+          return relay?.candidateType==="relay" &&
+            received.some(s=>s.kind==="audio") && stream.getAudioTracks().some(t=>t.readyState==="live"&&!t.muted) &&
+            (kind==="audio" || (received.some(s=>s.kind==="video" && s.framesDecoded>0) &&
+              stream.getVideoTracks().some(t=>t.readyState==="live"&&!t.muted) && element.videoWidth>0)) &&
+            !element.paused && element.currentTime>0.2;
+        },kind,{timeout:90000});
+        assert.ok(await page.getByRole("button",{name:"Mute",exact:true}).isEnabled());
+      }));
+    } catch(err) {
+      for(const [index,page] of [p,q].entries()){
+        const state=await page.evaluate(async()=>{
+          const pc=window.__ciPeers?.at(-1);
+          const element=document.querySelector("[aria-label='Remote call media']");
+          const stats=pc?[...(await pc.getStats()).values()]:[];
+          return {
+            status:document.querySelector(".cl8-call [role='status']")?.textContent,
+            error:document.querySelector(".cl8-call [role='alert']")?.textContent,
+            peer:pc?{connection:pc.connectionState,ice:pc.iceConnectionState,gathering:pc.iceGatheringState,signaling:pc.signalingState}:null,
+            candidates:stats.filter(s=>s.type==="local-candidate"||s.type==="remote-candidate").map(s=>({type:s.type,candidateType:s.candidateType,protocol:s.protocol})),
+            inbound:stats.filter(s=>s.type==="inbound-rtp").map(s=>({kind:s.kind,bytes:s.bytesReceived,packets:s.packetsReceived,frames:s.framesDecoded})),
+            media:element?{paused:element.paused,time:element.currentTime,readyState:element.readyState,tracks:element.srcObject?.getTracks().map(t=>({kind:t.kind,muted:t.muted,state:t.readyState}))}:null
+          };
+        }).catch(()=>null);
+        console.error("CI "+kind+" call peer "+index+" diagnostic",JSON.stringify(state));
+      }
+      throw err;
     }
     await p.getByRole("button",{name:"Mute",exact:true}).click();
     await p.getByRole("button",{name:"Unmute",exact:true}).click();
@@ -110,7 +178,7 @@ try {
     await q.getByRole("button",{name:"Back to calls",exact:true}).waitFor({timeout:30000});
     await p.getByRole("button",{name:"Back to calls",exact:true}).click();
     await q.getByRole("button",{name:"Back to calls",exact:true}).click();
-    console.log("Browser "+kind+" call media and controls passed (same host, fake devices).");
+    console.log("Browser "+kind+" call media and controls passed (local TURN relay, fake devices).");
   }
 } finally {
   await browser?.close().catch(()=>{});
@@ -119,6 +187,11 @@ try {
   if(server&&server.exitCode===null){
     const exited=once(server,"exit");server.kill("SIGTERM");
     const timer=setTimeout(()=>server.kill("SIGKILL"),12000);
+    try{await exited;}finally{clearTimeout(timer);}
+  }
+  if(turn&&turn.exitCode===null){
+    const exited=once(turn,"exit");turn.kill("SIGTERM");
+    const timer=setTimeout(()=>turn.kill("SIGKILL"),5000);
     try{await exited;}finally{clearTimeout(timer);}
   }
   await rm(work,{recursive:true,force:true});
