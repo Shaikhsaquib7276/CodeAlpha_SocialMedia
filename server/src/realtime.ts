@@ -56,7 +56,7 @@ export function attachRealtime(
   });
   return io;
 }
-export async function signal(userId: string) {
+export async function signal(userId: string, callId?: string) {
   if (!io) return;
   try {
     const sockets = await io.in(`user:${userId}`).fetchSockets();
@@ -76,7 +76,8 @@ export async function signal(userId: string) {
         s.disconnect(true);
         continue;
       }
-      s.emit("refresh");
+      if (callId) s.emit("call:changed", callId);
+      else s.emit("refresh");
     }
   } catch {
     console.error("Realtime refresh failed");
