@@ -1,6 +1,23 @@
 import dotenv from "dotenv";
 import { z } from "zod";
 dotenv.config();
+// Accept the console's single credential URL or the three explicit variables.
+// A supplied URL takes precedence so stale split credentials cannot override it.
+const environment = {...process.env};
+if (environment.MEDIA_STORAGE === "cloudinary" && environment.CLOUDINARY_URL?.trim()) {
+  try {
+    const url = new URL(environment.CLOUDINARY_URL.trim());
+    if (url.protocol !== "cloudinary:" || !url.username || !url.password ||
+        !/^[a-zA-Z0-9_-]+$/.test(url.hostname) || url.port ||
+        (url.pathname && url.pathname !== "/") || url.search || url.hash)
+      throw new Error("Invalid URL");
+    environment.CLOUDINARY_CLOUD_NAME = url.hostname;
+    environment.CLOUDINARY_API_KEY = decodeURIComponent(url.username);
+    environment.CLOUDINARY_API_SECRET = decodeURIComponent(url.password);
+  } catch {
+    throw new Error("Invalid CLOUDINARY_URL. Copy the API environment variable from Cloudinary Console.");
+  }
+}
 export const config = z
   .object({
     NODE_ENV: z
@@ -53,4 +70,4 @@ export const config = z
     "Set TURN URL with either a coturn shared secret or a managed username and credential",
   )
   .refine(v => v.MEDIA_STORAGE !== "cloudinary" || !!(v.CLOUDINARY_CLOUD_NAME && v.CLOUDINARY_API_KEY && v.CLOUDINARY_API_SECRET), "Cloudinary storage requires all three credentials")
-  .parse(process.env);
+  .parse(environment);
