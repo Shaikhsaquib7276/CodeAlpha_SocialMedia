@@ -162,3 +162,7 @@ are delivered to authenticated call participants, so use scoped/short-lived cred
 where possible. No external ICE provider is activated automatically. Actual media
 connection must be tested on two devices on different networks; API signaling tests
 do not prove that camera/audio packets can traverse a real network.
+
+### Mobile and media improvements
+
+Post and direct-message images can be opened in a full-screen viewer and downloaded. Video downloads use the same authorized media routes as playback. Group creation lists eligible mutual contacts. Chat messages render safe HTTP(S) links. Call setup uses Trickle ICE (candidate batches and immediate SDP) with authenticated Socket.IO change notifications and REST fallback; it does not wait for all ICE servers to finish gathering. TURN remains necessary for networks that cannot connect directly. No connection latency guarantee is made. CI uses a disposable local relay and simulated devices, not your external TURN account.

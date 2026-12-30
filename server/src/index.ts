@@ -122,8 +122,8 @@ app.use("/api", (_req, res) =>
 );
 if (production) {
   const root = fileURLToPath(new URL("../../client/dist/", import.meta.url));
-  app.use(express.static(root));
-  app.get("*", (_req, res) => res.sendFile(path.join(root, "index.html")));
+  app.use(express.static(root,{setHeaders:(res,file)=>{if(file.endsWith("index.html"))res.setHeader("Cache-Control","no-store");}}));
+  app.get("*", (_req, res) => res.set("Cache-Control","no-store").sendFile(path.join(root, "index.html")));
 }
 const errors: ErrorRequestHandler = (err, req, res, next) => {
   if (res.headersSent) { next(err); return; }

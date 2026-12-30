@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { api, currentToken, type Post } from "./api";
 import "./phase7.css";
+import { DownloadMedia } from "./media-ui";
 
 const MAX_BYTES = 30 * 1024 * 1024;
 const errorText = (e: unknown) =>
@@ -97,6 +98,7 @@ export function VideoPlayer({ post }: { post: Post }) {
         }}
         aria-label={"Short video by " + post.author.displayName}
       />
+      <DownloadMedia src={"/api/v1/posts/"+post.id+"/video"} label="Download video"/>
       {buffering && !error && <p role="status" className="small">Loading video…</p>}
       {error && <div className="actionrow"><p className="error" role="alert">{error}</p>
         <button type="button" className="follow" onClick={retry}>Retry video</button></div>}

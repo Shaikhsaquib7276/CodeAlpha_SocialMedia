@@ -32,9 +32,10 @@ type CallState = Call & {
   offer?: string | null;
   answer?: string | null;
   iceServers?: RTCIceServer[];
+  candidates?: RTCIceCandidateInit[];
 };
 type Conversation = { id: string; other: User; updatedAt: string };
-type Selected = { call: Call; clientId: string };
+type Selected = { call: Call; clientId: string; peer?:User };
 const msg = (e: unknown) =>
   e instanceof Error ? e.message : "Call request failed.";
 const label = (s: Status) =>
@@ -78,34 +79,6 @@ export function IncomingCallBanner() {
     </section>
   ) : null;
 }
-function gather(pc: RTCPeerConnection) {
-  const hasCandidates = () => /(?:^|\r?\n)a=candidate:/m.test(pc.localDescription?.sdp ?? "");
-  if (pc.iceGatheringState === "complete") return hasCandidates() ? Promise.resolve() : Promise.reject(new Error("No ICE candidates found. Check network and TURN credentials."));
-  return new Promise<void>((resolve, reject) => {
-    const clean = () => {
-      window.clearTimeout(timer);
-      pc.removeEventListener("icegatheringstatechange", check);
-    };
-    const check = () => {
-      if (pc.iceGatheringState === "complete") {
-        clean();
-        if (hasCandidates()) resolve();
-        else reject(new Error("No ICE candidates found. Check network and TURN credentials."));
-      } else if (pc.signalingState === "closed") {
-        clean();
-        reject(new Error("Call closed."));
-      }
-    };
-    const timer = window.setTimeout(() => {
-      clean();
-      // An unreachable endpoint must not discard candidates from reachable ones.
-      if (pc.signalingState !== "closed" && hasCandidates()) resolve();
-      else reject(new Error("ICE gathering timed out without usable candidates. Check TURN credentials and network access."));
-    }, 30000);
-    pc.addEventListener("icegatheringstatechange", check);
-    check();
-  });
-}
 function ActiveCall({
   selected,
   onDone,
@@ -113,7 +86,7 @@ function ActiveCall({
   selected: Selected;
   onDone: () => void;
 }) {
-  const { call, clientId } = selected;
+  const { call, clientId, peer } = selected;
   const localEl = useRef<HTMLVideoElement>(null),
     remoteEl = useRef<HTMLVideoElement>(null),
     remoteAudio = useRef<HTMLAudioElement>(null),
@@ -165,6 +138,11 @@ function ActiveCall({
       offerSent = false,
       negotiationStarted = 0,
       lastState = Date.now();
+    let polling=false, wakePending=false, candidateTimer:number|undefined, sendingCandidates=false, failureTimer:number|undefined;
+    let candidateFailures=0;
+    const localCandidates:RTCIceCandidateInit[]=[];
+    const appliedCandidates=new Set<string>();
+    let remoteReady=false;
     const alive = () => live.current;
     const fail = (e: unknown) => {
       if (!alive()) return;
@@ -175,6 +153,38 @@ function ActiveCall({
       void endRequest().catch(() => {});
       void qc.invalidateQueries({ queryKey: ["calls"] });
     };
+    function scheduleCandidates(delay=120) {
+      if (!alive() || candidateTimer!==undefined || sendingCandidates) return;
+      candidateTimer=window.setTimeout(()=>{candidateTimer=undefined;void flushCandidates();},delay);
+    }
+    async function flushCandidates() {
+      if (!alive() || sendingCandidates || !localCandidates.length) return;
+      sendingCandidates=true;
+      const batch=localCandidates.slice(0,12);
+      let retry=false;
+      try {
+        await api("/calls/"+call.id+"/candidates","PUT",{clientId,candidates:batch});
+        localCandidates.splice(0,batch.length);
+        candidateFailures=0;
+      } catch(e) {
+        if (!alive()) return;
+        if (++candidateFailures>=3) fail(e);
+        else retry=true;
+      } finally {
+        sendingCandidates=false;
+        if(alive()&&localCandidates.length) scheduleCandidates(retry?1000:120);
+      }
+    }
+    async function applyCandidates(state:CallState) {
+      const pc=pcRef.current;
+      if(!pc||!remoteReady||!alive())return;
+      for(const candidate of state.candidates??[]){
+        const key=JSON.stringify(candidate);
+        if(appliedCandidates.has(key))continue;
+        await pc.addIceCandidate(candidate);
+        appliedCandidates.add(key);
+      }
+    }
     async function makePeer(state: CallState) {
       if (!available())
         throw new Error(
@@ -197,6 +207,11 @@ function ActiveCall({
       setConnection("Connecting");
       const pc = new RTCPeerConnection({ iceServers: state.iceServers ?? [] });
       pcRef.current = pc;
+      pc.onicecandidate = event => {
+        if(!alive()||!event.candidate?.candidate)return;
+        localCandidates.push(event.candidate.toJSON());
+        scheduleCandidates();
+      };
       for (const track of stream.getTracks()) pc.addTrack(track, stream);
       const remote = new MediaStream();
       const playRemote = () => {
@@ -214,13 +229,18 @@ function ActiveCall({
       };
       pc.onconnectionstatechange = () => {
         if (!alive()) return;
-        setConnection(pc.connectionState);
-        if (pc.connectionState === "failed")
-          fail(
-            new Error(
-              state.iceServers?.some(s => (Array.isArray(s.urls) ? s.urls : [s.urls]).some(url => /^turns?:/.test(url))) ? "Peer connection failed. Check TURN credentials, firewall and network." : "Peer connection failed. Configure a TURN relay for calls across different networks.",
-            ),
-          );
+        setConnection(pc.connectionState === "disconnected" ? "Reconnecting" : pc.connectionState);
+        if(pc.connectionState==="connected"){
+          everConnected.current=true;
+          if(failureTimer!==undefined)window.clearTimeout(failureTimer);
+          failureTimer=undefined;
+        }
+        if(pc.connectionState==="failed" && failureTimer===undefined){
+          failureTimer=window.setTimeout(()=>{
+            failureTimer=undefined;
+            if(alive()&&pc.connectionState==="failed")fail(new Error("Peer connection failed. Check TURN credentials, firewall and network."));
+          },8000);
+        }
       };
       return pc;
     }
@@ -231,15 +251,16 @@ function ActiveCall({
       negotiating = true;
       try {
         const pc = await makePeer(state);
-        if (call.direction === "incoming")
+        if (call.direction === "incoming") {
           await pc.setRemoteDescription({ type: "offer", sdp: state.offer! });
+          remoteReady=true;
+          await applyCandidates(state);
+        }
         const type = call.direction === "outgoing" ? "offer" : "answer";
-        await pc.setLocalDescription(
-          type === "offer" ? await pc.createOffer() : await pc.createAnswer(),
-        );
-        await gather(pc);
+        const description=type === "offer" ? await pc.createOffer() : await pc.createAnswer();
+        await pc.setLocalDescription(description);
         if (!alive()) return;
-        const sdp = pc.localDescription?.sdp;
+        const sdp = description.sdp;
         if (!sdp) throw new Error("Missing local session description.");
         await api("/calls/" + call.id + "/signal", "PUT", {
           clientId,
@@ -248,14 +269,31 @@ function ActiveCall({
         });
         if (type === "offer") offerSent = true;
         else answered = true;
+        wake();
       } catch (e) {
         fail(e);
       } finally {
         negotiating = false;
       }
     }
+    function schedulePoll(delay:number){
+      if(!alive())return;
+      if(timer!==undefined)window.clearTimeout(timer);
+      timer=window.setTimeout(()=>{timer=undefined;void poll();},delay);
+    }
+    function wake(){
+      if(!alive())return;
+      if(polling){wakePending=true;return;}
+      schedulePoll(0);
+    }
+    function onCallChanged(event:Event){
+      if((event as CustomEvent).detail===call.id)wake();
+    }
+    window.addEventListener("cl:call-changed",onCallChanged);
     async function poll() {
-      if (!alive()) return;
+      if (!alive()||polling) return;
+      polling=true;
+      let nextDelay=2500;
       try {
         const state = await api<CallState>(
           "/calls/" + call.id + "/state",
@@ -273,6 +311,7 @@ function ActiveCall({
         }
         if (state.status === "accepted") {
           if (!negotiationStarted) negotiationStarted = Date.now();
+          if (!everConnected.current) nextDelay=1200;
           if (
             Date.now() - negotiationStarted > 90000 &&
             pcRef.current?.connectionState !== "connected" &&
@@ -293,7 +332,9 @@ function ActiveCall({
               sdp: state.answer,
             });
             answered = true;
+            remoteReady=true;
           }
+          if(remoteReady && !negotiating) await applyCandidates(state);
           if (pcRef.current?.connectionState === "connected")
             everConnected.current = true;
         }
@@ -301,13 +342,15 @@ function ActiveCall({
         if (!alive()) return;
         // Retry brief transport outages; the watchdog still enforces the session deadline.
         if (e instanceof TypeError && Date.now() - lastState < 15000) {
-          timer = window.setTimeout(() => void poll(), 2000);
+          nextDelay=2000;
           return;
         }
         fail(e);
         return;
+      } finally {
+        polling=false;
+        if(alive()) {const delay=wakePending?0:nextDelay;wakePending=false;schedulePoll(delay);}
       }
-      if (alive()) timer = window.setTimeout(() => void poll(), 2500);
     }
     const watchdog = window.setInterval(() => {
       if (alive() && Date.now() - lastState > 15000)
@@ -316,6 +359,9 @@ function ActiveCall({
     void poll();
     return () => {
       window.clearInterval(watchdog);
+      window.removeEventListener("cl:call-changed",onCallChanged);
+      if(candidateTimer!==undefined)window.clearTimeout(candidateTimer);
+      if(failureTimer!==undefined)window.clearTimeout(failureTimer);
       if (timer !== undefined) window.clearTimeout(timer);
       const wasLive = alive();
       release();
@@ -397,7 +443,9 @@ function ActiveCall({
   const terminal = status !== "ringing" && status !== "accepted",
     ready = connection === "connected";
   return (
-    <section className="card contentcard cl8-call">
+    <section className={"card contentcard cl8-call cl-call-screen "+(call.kind==="audio"?"cl-call-audio":"cl-call-video")}>
+      <div className="cl-call-avatar">{peer?.displayName.charAt(0).toUpperCase()??(call.kind==="audio"?"☎":"▣")}</div>
+      {peer&&<h1 className="cl-call-name">{peer.displayName}</h1>}
       <h2>
         {call.direction === "outgoing" ? "Outgoing" : "Incoming"} {call.kind}{" "}
         call
@@ -478,7 +526,7 @@ function ActiveCall({
 export function CallsPage() {
   const qc = useQueryClient(),
     incoming = useIncoming(),
-    [params] = useSearchParams();
+    [params,setParams] = useSearchParams();
   const [chosen, setChosen] = useState(params.get("conversation") ?? ""),
     [selected, setSelected] = useState<Selected | null>(null),
     [busy, setBusy] = useState(false),
@@ -529,7 +577,7 @@ export function CallsPage() {
         kind,
         clientId: a.clientId,
       });
-      setSelected({ call, clientId: a.clientId });
+      setSelected({ call, clientId: a.clientId, peer:list.data?.pages.flatMap(p=>p.items).find(c=>c.id===chosen)?.other });
       attempt.current = null;
     } catch (e) {
       setError(msg(e));
@@ -554,7 +602,7 @@ export function CallsPage() {
       const call = await api<Call>("/calls/" + item.id + "/accept", "PUT", {
         clientId: a.clientId,
       });
-      setSelected({ call, clientId: a.clientId });
+      setSelected({ call, clientId: a.clientId,peer:item.caller });
       acceptAttempt.current = null;
       await qc.invalidateQueries({ queryKey: incomingKey });
     } catch (e) {
@@ -575,6 +623,15 @@ export function CallsPage() {
       setBusy(false);
     }
   }
+  const autoStarted=useRef("");
+  useEffect(()=>{
+    const conversation=params.get("conversation"),kind=params.get("kind");
+    if(!conversation||chosen!==conversation||busy||selected||!["audio","video"].includes(kind??""))return;
+    const key=conversation+":"+kind;if(autoStarted.current===key)return;
+    autoStarted.current=key;
+    setParams({conversation},{replace:true});
+    void start(kind as Kind);
+  },[params,chosen,busy,selected]);
   if (selected)
     return (
       <ActiveCall

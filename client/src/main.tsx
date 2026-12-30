@@ -13,6 +13,7 @@ import {
   Link,
   useNavigate,
   useParams,
+  useLocation,
   Navigate,
 } from "react-router-dom";
 import {
@@ -58,6 +59,7 @@ import {
   Moderation,
 } from "./phase5";
 import { VideoPlayer, SharePost, ReelComposer } from "./phase7";
+import { MediaGallery, LinkedText } from "./media-ui";
 import { Film, Phone } from "lucide-react";
 import { CallsPage, IncomingCallBanner } from "./calls";
 import { InterestSettings } from "./phase9";
@@ -470,7 +472,7 @@ function PostCard({ post, user }: { post: Post; user: User }) {
             </div>
           </form>
         ) : (
-          <p>{post.text}</p>
+          <p><LinkedText text={post.text}/></p>
         )}
         {!!post.hashtags?.length && (
           <div className="cl-tags">
@@ -484,20 +486,7 @@ function PostCard({ post, user }: { post: Post; user: User }) {
         <ErrorLine error={action.error} />
       </div>
       {!!post.mediaIds?.length && (
-        <div className="cl-media">
-          {post.mediaIds.map((id, i) => (
-            <img
-              key={id}
-              src={`/api/v1/posts/${post.id}/media/${id}`}
-              loading="lazy"
-              alt={
-                post.text
-                  ? `Image ${i + 1} accompanying: ${post.text.slice(0, 120)}`
-                  : `Post image ${i + 1}`
-              }
-            />
-          ))}
-        </div>
+        <div className="cl-media"><MediaGallery items={post.mediaIds.map((id,i)=>({src:`/api/v1/posts/${post.id}/media/${id}`,alt:`Post image ${i+1}`}))}/></div>
       )}
       {post.hasVideo && <VideoPlayer post={post} />}
       <div className="stats">
@@ -534,7 +523,7 @@ function PostCard({ post, user }: { post: Post; user: User }) {
           Save
         </button>
       </div>
-      {post.hasVideo && <SharePost id={post.id} />}{" "}
+      <div className="cl-postlinks"><Link className="link" to={"/posts/"+post.id}>View post</Link><SharePost id={post.id}/></div>
       {post.author.id !== user.id && (
         <ReportButton targetType="post" targetId={post.id} />
       )}{" "}
@@ -686,10 +675,10 @@ function People({
   query?: string;
   compact?: boolean;
 }) {
-  const people = useQuery({
-    queryKey: ["people", query],
-    queryFn: () =>
-      api<{ items: User[] }>("/users?q=" + encodeURIComponent(query)),
+  const people = useInfiniteQuery({
+    queryKey: ["people", query], initialPageParam:"",
+    queryFn: ({pageParam}) => api<Page<User>>("/users?q="+encodeURIComponent(query)+(pageParam?"&after="+encodeURIComponent(pageParam):"")),
+    getNextPageParam:p=>p.nextCursor??undefined,
   });
   const action = useAction();
   return (
@@ -697,7 +686,7 @@ function People({
       {people.isPending && <p className="small">Loading people…</p>}
       <ErrorLine error={people.error} />
       <ErrorLine error={action.error} />
-      {people.data?.items.slice(0, compact ? 4 : 20).map((p) => (
+      {people.data?.pages.flatMap(p=>p.items).slice(0, compact ? 4 : undefined).map((p) => (
         <div key={p.id} className="person">
           <Avatar user={p} />
           <div>
@@ -726,7 +715,8 @@ function People({
           </button>
         </div>
       ))}
-      {people.data?.items.length === 0 && (
+      {!compact&&people.hasNextPage&&<button type="button" className="follow" disabled={people.isFetchingNextPage} onClick={()=>void people.fetchNextPage()}>View more people</button>}
+      {people.data?.pages.every(p=>!p.items.length) && (
         <p className="small">No people found.</p>
       )}
     </>
@@ -1099,6 +1089,10 @@ function Shell({
     [error, setError] = useState<unknown>(null),
     navigate = useNavigate(),
     connected = useRealtime(user.id);
+  const location=useLocation();
+  const [moreOpen,setMoreOpen]=useState(false);
+  useEffect(()=>{setMoreOpen(false);window.scrollTo(0,0);},[location.pathname]);
+  const conversationPage=/^\/messages\/[^/]+$/.test(location.pathname), callPage=location.pathname==="/calls";
   useEffect(() => {
     document.body.classList.toggle("dark", dark);
     localStorage.setItem("cl-theme", dark ? "dark" : "light");
@@ -1142,7 +1136,7 @@ function Shell({
     }
   }
   return (
-    <div className="layout">
+    <div className={"layout"+(conversationPage?" cl-thread-page":"")+(callPage?" cl-call-page":"")}>
       <aside className="side">
         <Brand />
         <div className="tagline">A little closer, every day.</div>
@@ -1292,8 +1286,10 @@ function Shell({
         <div className="footer">ConnectLoop · v1.0</div>
       </aside>
       <nav className="mobilebar" aria-label="Mobile navigation">
-        {nav}
+        {links.filter(l=>["Home","Explore","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} end={to==="/"} aria-label={label}><Icon size={22}/><span>{label}</span></NavLink>)}
+        <button className="cl-more-nav" aria-expanded={moreOpen} aria-label="More navigation" onClick={()=>setMoreOpen(v=>!v)}><Plus size={22}/><span>More</span></button>
       </nav>
+      {moreOpen&&<div className="cl-mobile-more"><button className="cl-more-dismiss" aria-label="Close navigation" onClick={()=>setMoreOpen(false)}/><div className="card cl-more-panel">{links.filter(l=>!["Home","Explore","Messages","Calls"].includes(l.label)).map(({to,label,Icon})=><NavLink key={to} to={to} onClick={()=>setMoreOpen(false)}><Icon size={20}/>{label}</NavLink>)}</div></div>}
     </div>
   );
 }

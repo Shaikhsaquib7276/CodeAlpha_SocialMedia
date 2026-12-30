@@ -6,6 +6,8 @@ import {
 } from "@tanstack/react-query";
 import { api, uploadImage, type User, type Page } from "./api";
 import "./phase6.css";
+import { MediaGallery, LinkedText } from "./media-ui";
+import { Paperclip, Send } from "lucide-react";
 const err = (e: unknown) =>
   e instanceof Error ? e.message : "Request failed.";
 type Message = {
@@ -65,14 +67,7 @@ function Bubble({ m, user, id }: { m: Message; user: User; id: string }) {
       ) : (
         <>
           {m.hasImage && (
-            <img
-              loading="lazy"
-              className="cl6-image"
-              src={
-                "/api/v1/conversations/" + id + "/messages/" + m.id + "/image"
-              }
-              alt="Image attached to message"
-            />
+            <MediaGallery items={[{src:"/api/v1/conversations/"+id+"/messages/"+m.id+"/image",alt:"Chat image"}]}/>
           )}
           {editing ? (
             <form
@@ -106,7 +101,7 @@ function Bubble({ m, user, id }: { m: Message; user: User; id: string }) {
               </div>
             </form>
           ) : (
-            m.text && <p>{m.text}</p>
+            m.text && <p><LinkedText text={m.text}/></p>
           )}
         </>
       )}
@@ -161,6 +156,8 @@ export function DirectThread({
     [activityError, setActivityError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null),
     lastTyped = useRef(0),
+    threadRef = useRef<HTMLDivElement>(null),
+    seenNewest = useRef(""),
     activityClient = useRef<string | null>(null),
     pending = useRef<{
       clientId: string;
@@ -215,6 +212,8 @@ export function DirectThread({
       }).catch(() => {});
     };
   }, [id, share, q.isError]);
+  const newestId=q.data?.pages[0]?.items[0]?.id;
+  useEffect(()=>{if(newestId && seenNewest.current!==newestId){seenNewest.current=newestId;const el=threadRef.current;if(el)el.scrollTop=el.scrollHeight;}},[newestId]);
   const latest = q.data?.pages
     .flatMap((p) => p.items)
     .find((m) => m.senderId !== user.id && !m.deleted);
@@ -309,7 +308,7 @@ export function DirectThread({
           {err(q.error)}
         </p>
       ) : (
-        <div className="cl-thread" aria-live="polite">
+        <div ref={threadRef} className="cl-thread" aria-live="polite">
           {q.data?.pages
             .flatMap((p) => p.items)
             .reverse()
@@ -326,7 +325,7 @@ export function DirectThread({
         Share read receipt through latest message
       </button>
       <form
-        className="formstack"
+        className="cl-chat-compose"
         onSubmit={(e) => {
           e.preventDefault();
           void send();
@@ -344,8 +343,7 @@ export function DirectThread({
             lastTyped.current = e.target.value.trim() ? Date.now() : 0;
           }}
         />
-        <label className="small">
-          Attach an image (JPEG, PNG or WebP, up to 8 MB)
+        <label className="cl-chat-attach" title="Attach image"><Paperclip size={22}/><span className="cl-sr">Attach an image (JPEG, PNG or WebP, up to 8 MB)</span>
           <input
             ref={inputRef}
             type="file"
@@ -388,7 +386,7 @@ export function DirectThread({
           className="primary"
           disabled={busy || q.isError || (!text.trim() && !file)}
         >
-          {busy ? "Sending…" : "Send message"}
+          <Send size={20}/><span className="cl-sr">{busy ? "Sending…" : "Send message"}</span>
         </button>
       </form>
       {error && (

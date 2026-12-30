@@ -107,6 +107,7 @@ async function hasLocal(kind: Kind, id: string) {
 export async function sendMedia(req: Request, res: Response, kind: Kind, id: string) {
   const s = settings[kind];
   res.type(s.mime).set("Cache-Control","private, no-store");
+  if(req.query.download === "1") res.attachment("connectloop-"+checkedId(id)+"."+s.ext);
   if (!cloudMedia || await hasLocal(kind,id)) {
     await new Promise<void>((resolve,reject) => {
       res.sendFile(localFile(kind,id), {acceptRanges:true,cacheControl:false}, err => {
