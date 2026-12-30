@@ -191,7 +191,7 @@ try {
   const before=await chatBounds();
   for(let i=0;i<8;i++)await b.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:"Incoming layout test "+i+" ".repeat(1)+"Long text in a message. ".repeat(6)},201);
   await b.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:"Incoming layout photo",imageId:incomingImage.id},201);
-  await p.getByText("Incoming layout photo",{exact:true}).waitFor({timeout:30000});
+  await p.locator(".cl-thread").getByText("Incoming layout photo",{exact:true}).waitFor({timeout:30000});
   await p.locator(".cl-bubble").filter({hasText:"Incoming layout photo"}).locator("img").waitFor();
   await p.waitForFunction(()=>{const el=document.querySelector(".cl-thread");return el.scrollHeight-el.clientHeight-el.scrollTop<8;});
   const after=await chatBounds();
@@ -200,7 +200,7 @@ try {
   stableBounds(before,after);
   await p.locator(".cl-thread").evaluate(el=>{el.scrollTop=0;});
   await b.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:"While reading old messages"},201);
-  await p.getByText("While reading old messages",{exact:true}).waitFor({state:"attached",timeout:30000});
+  await p.locator(".cl-thread").getByText("While reading old messages",{exact:true}).waitFor({state:"attached",timeout:30000});
   assert.ok(await p.locator(".cl-thread").evaluate(el=>el.scrollTop<10),"Reading older messages must not jump to bottom");
   stableBounds(after,await chatBounds());
   console.log("Mobile incoming text/image layout, pinned composer and scroll retention passed.");
