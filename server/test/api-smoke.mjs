@@ -85,6 +85,10 @@ const eligible=await a.call("GET","/groups/eligible");
 assert.ok(eligible.items.some(u=>u.id===b.user.id));
 assert.ok(eligible.items.some(u=>u.id===c.user.id));
 assert.ok(!eligible.items.some(u=>u.id===a.user.id));
+const smallGroup=await a.call("POST","/groups",{name:"One selected contact",members:[b.user.id]},201);
+await b.call("GET","/groups/"+smallGroup.id+"/messages");
+await c.call("GET","/groups/"+smallGroup.id+"/messages",undefined,404);
+await a.call("GET","/admin/overview",undefined,403);
 const group = await a.call(
   "POST",
   "/groups",
@@ -146,6 +150,29 @@ assert.ok(feed.items.some((p) => p.id === pub.id));
 assert.ok(!feed.items.some((p) => p.id === hidden.id));
 await a.call("PUT", "/preferences/interests", { interests: [] });
 assert.deepEqual((await a.call("GET", "/feed?mode=interests")).items, []);
+// Provision an administrator only inside this explicitly disposable database.
+const staffAccount=await account("staff"), target=await account("target");
+const {default:mongoose}=await import("mongoose");
+await mongoose.connect(process.env.MONGODB_URI);
+try{
+  await mongoose.connection.collection("users").updateOne({_id:new mongoose.Types.ObjectId(staffAccount.user.id)},{$set:{role:"admin"}});
+}finally{await mongoose.disconnect();}
+await target.call("GET","/admin/users",undefined,403);
+const overview=await staffAccount.call("GET","/admin/overview");
+assert.ok(overview.users>=5);
+const listed=await staffAccount.call("GET","/admin/users?q="+encodeURIComponent(target.user.username));
+assert.equal(listed.items[0].id,target.user.id);
+assert.ok(!("passwordHash" in listed.items[0])&&!("email" in listed.items[0]));
+const accountPath="/admin/users/"+target.user.id;
+assert.deepEqual((await staffAccount.call("GET",accountPath)).activity,{posts:0,comments:0,reactions:0});
+await staffAccount.call("PATCH",accountPath,{action:"suspend",note:"Disposable test suspension"});
+await target.call("GET","/admin/overview",undefined,401);
+assert.equal((await staffAccount.call("GET",accountPath)).status,"suspended");
+await staffAccount.call("PATCH",accountPath,{action:"reactivate",note:"Disposable test reactivation"});
+assert.equal((await staffAccount.call("GET",accountPath)).status,"active");
+assert.equal((await staffAccount.call("GET",accountPath)).actions.length,2);
+await staffAccount.call("PATCH","/admin/users/"+staffAccount.user.id,{action:"suspend",note:"Protected staff"},403);
+console.log("Admin authorization, account suspension/reactivation and audit records passed.");
 console.log(
   "API smoke passed: registration, follow, group management, interest feed privacy.",
 );
@@ -291,7 +318,19 @@ try {
     assert.equal((await a.call("PUT","/calls/"+call.id+"/state",{clientId:calleeId})).offer,offer);
     await a.call("PUT","/calls/"+call.id+"/signal",{clientId:calleeId,type:"answer",sdp:answer},204);
     assert.equal((await prodJson("PUT","/calls/"+call.id+"/state",{clientId:callerId})).answer,answer);
+    const resume="/calls/"+call.id+"/resume";
+    await c.call("PUT",resume,{clientId:randomUUID()},404);
+    await a.call("PUT",resume,{clientId:randomUUID()},403);
+    const restored=await prodJson("PUT",resume,{clientId:callerId});
+    assert.equal(restored.id,call.id);
+    assert.equal(restored.epoch,1);
+    const reset=await a.call("PUT","/calls/"+call.id+"/state",{clientId:calleeId});
+    assert.equal(reset.epoch,1);assert.equal(reset.offer,null);assert.equal(reset.answer,null);assert.deepEqual(reset.candidates,[]);
+    await prodJson("PUT",path,{clientId:callerId,epoch:0,candidates:[candidate]},409);
+    await prodJson("PUT","/calls/"+call.id+"/signal",{clientId:callerId,epoch:1,type:"offer",sdp:offer},204);
+    await a.call("PUT","/calls/"+call.id+"/signal",{clientId:calleeId,epoch:1,type:"answer",sdp:answer},204);
     await prodJson("PUT","/calls/"+call.id+"/end",{clientId:callerId},204);
+    await prodJson("PUT",resume,{clientId:callerId},409);
   }
   console.log("Production registration, posts, images, profile photos, stories, video processing/range, chat images and authenticated audio/video call signaling passed (local media; no external ICE network).");
 

@@ -6,6 +6,7 @@ import { attachRealtime } from "./realtime.js";
 import { mediaRouter } from "./media.js";
 import { videoRouter } from "./video.js";
 import { callsRouter, initCalls } from "./calls.js";
+import {adminRouter} from "./admin.js";
 import { messageRouter } from "./messages.js";
 import { notificationRouter } from "./notifications.js";
 import type { ErrorRequestHandler } from "express";
@@ -58,7 +59,7 @@ app.use(
   "/api",
   rateLimit({
     windowMs: 60_000,
-    limit: 180,
+    limit: 600,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: "Too many requests." },
@@ -104,11 +105,18 @@ app.use(
     next();
   },
   csrf,
+  rateLimit({windowMs:60000,limit:180,standardHeaders:true,legacyHeaders:false,
+    keyGenerator:req=>req.session.userId?"user:"+req.session.userId:"ip:"+(req.ip??"unknown"),
+    skip:req=>/^\/v1\/calls(?:\/|$)/.test(req.path),message:{error:"Too many requests. Retry shortly."}}),
+  rateLimit({windowMs:60000,limit:180,standardHeaders:true,legacyHeaders:false,
+    keyGenerator:req=>req.session.userId?"call:"+req.session.userId:"ip:"+(req.ip??"unknown"),
+    skip:req=>!/^\/v1\/calls(?:\/|$)/.test(req.path),message:{error:"Call signaling rate limit reached. Retry shortly."}}),
 );
 app.use("/api/v1/auth", authRouter);
 app.use(
   "/api/v1",
   callsRouter,
+  adminRouter,
   videoRouter,
   mediaRouter,
   messageRouter,

@@ -26,6 +26,7 @@ type Call = {
   createdAt: string;
   acceptedAt?: string;
   endedAt?: string;
+  epoch?: number;
 };
 type Incoming = Call & { caller: User };
 type CallState = Call & {
@@ -53,6 +54,18 @@ const available = () =>
   typeof RTCPeerConnection !== "undefined" &&
   !!navigator.mediaDevices?.getUserMedia;
 const incomingKey = ["calls", "incoming"];
+const recoveryKey = (userId:string)=>"cl-call:"+userId;
+function savedCall(userId:string):{id:string;clientId:string}|null{
+  try{const value=JSON.parse(sessionStorage.getItem(recoveryKey(userId))??"null");
+    return value&&/^[a-f0-9]{24}$/i.test(value.id)&&typeof value.clientId==="string"?value:null;
+  }catch{return null;}
+}
+function rememberCall(userId:string,selected:Selected|null){
+  try{if(selected)sessionStorage.setItem(recoveryKey(userId),JSON.stringify({id:selected.call.id,clientId:selected.clientId}));else sessionStorage.removeItem(recoveryKey(userId));}catch{}
+}
+export function ResumeCallBanner({userId}:{userId:string}){
+  return savedCall(userId)?<Link className="follow cl-resume-call" to="/calls">Return to active call</Link>:null;
+}
 function useIncoming() {
   return useQuery({
     queryKey: incomingKey,
@@ -82,11 +95,16 @@ export function IncomingCallBanner() {
 function ActiveCall({
   selected,
   onDone,
+  onTerminal,
+  onGeneration,
 }: {
   selected: Selected;
   onDone: () => void;
+  onTerminal:()=>void;
+  onGeneration:(call:Call)=>void;
 }) {
   const { call, clientId, peer } = selected;
+  const epoch=call.epoch??0;
   const localEl = useRef<HTMLVideoElement>(null),
     remoteEl = useRef<HTMLVideoElement>(null),
     remoteAudio = useRef<HTMLAudioElement>(null),
@@ -121,6 +139,7 @@ function ActiveCall({
   }
   async function end() {
     release();
+    onTerminal();
     setConnection("Stopped");
     setStatus("ended");
     try {
@@ -143,11 +162,13 @@ function ActiveCall({
     const localCandidates:RTCIceCandidateInit[]=[];
     const appliedCandidates=new Set<string>();
     let remoteReady=false;
-    const alive = () => live.current;
+    let disposed=false;
+    const alive = () => live.current&&!disposed;
     const fail = (e: unknown) => {
       if (!alive()) return;
       setError(msg(e));
       release();
+      onTerminal();
       setConnection("Stopped");
       setStatus("ended");
       void endRequest().catch(() => {});
@@ -163,11 +184,12 @@ function ActiveCall({
       const batch=localCandidates.slice(0,12);
       let retry=false;
       try {
-        await api("/calls/"+call.id+"/candidates","PUT",{clientId,candidates:batch});
+        await api("/calls/"+call.id+"/candidates","PUT",{clientId,epoch,candidates:batch});
         localCandidates.splice(0,batch.length);
         candidateFailures=0;
       } catch(e) {
         if (!alive()) return;
+        if(msg(e).includes("Call negotiation changed")){localCandidates.length=0;wake();return;}
         if (++candidateFailures>=3) fail(e);
         else retry=true;
       } finally {
@@ -264,6 +286,7 @@ function ActiveCall({
         if (!sdp) throw new Error("Missing local session description.");
         await api("/calls/" + call.id + "/signal", "PUT", {
           clientId,
+          epoch,
           type,
           sdp,
         });
@@ -271,7 +294,7 @@ function ActiveCall({
         else answered = true;
         wake();
       } catch (e) {
-        fail(e);
+        if(msg(e).includes("Call negotiation changed"))wake();else fail(e);
       } finally {
         negotiating = false;
       }
@@ -305,11 +328,13 @@ function ActiveCall({
         setStatus(state.status);
         if (state.status !== "ringing" && state.status !== "accepted") {
           release();
+          onTerminal();
           setConnection("Stopped");
           void qc.invalidateQueries({ queryKey: ["calls"] });
           return;
         }
         if (state.status === "accepted") {
+          if((state.epoch??0)!==epoch){onGeneration(state);return;}
           if (!negotiationStarted) negotiationStarted = Date.now();
           if (!everConnected.current) nextDelay=1200;
           if (
@@ -363,11 +388,12 @@ function ActiveCall({
       if(candidateTimer!==undefined)window.clearTimeout(candidateTimer);
       if(failureTimer!==undefined)window.clearTimeout(failureTimer);
       if (timer !== undefined) window.clearTimeout(timer);
-      const wasLive = alive();
+      disposed=true;
+      // Explicit End ends the server call; a page reload releases local media only.
+      // The lease bounds abandoned calls and permits an authorized reconnection.
       release();
-      if (wasLive) void endRequest().catch(() => {});
     };
-  }, [call.id, call.direction, call.kind, clientId, qc]);
+  }, [call.id, call.direction, call.kind, clientId, epoch, qc]);
   const everConnected = useRef(false);
   function toggleMic() {
     const t = mediaRef.current?.getAudioTracks()[0];
@@ -523,14 +549,26 @@ function ActiveCall({
     </section>
   );
 }
-export function CallsPage() {
+export function CallsPage({userId}:{userId:string}) {
   const qc = useQueryClient(),
     incoming = useIncoming(),
     [params,setParams] = useSearchParams();
   const [chosen, setChosen] = useState(params.get("conversation") ?? ""),
     [selected, setSelected] = useState<Selected | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [recovering,setRecovering]=useState(()=>!!savedCall(userId));
+  const restoreStarted=useRef(false);
+  useEffect(()=>{
+    if(restoreStarted.current)return;restoreStarted.current=true;
+    const saved=savedCall(userId);
+    if(!saved){setRecovering(false);return;}
+    let active=true;
+    void api<Call&{peer?:User}>("/calls/"+saved.id+"/resume","PUT",{clientId:saved.clientId}).then(call=>{
+      if(!active)return;setSelected({call,clientId:saved.clientId,peer:call.peer});
+    }).catch(e=>{if(active){rememberCall(userId,null);setError(msg(e));}}).finally(()=>{if(active)setRecovering(false);});
+    return()=>{active=false;};
+  },[userId]);
   const list = useInfiniteQuery({
     queryKey: ["conversations"],
     initialPageParam: "",
@@ -577,7 +615,8 @@ export function CallsPage() {
         kind,
         clientId: a.clientId,
       });
-      setSelected({ call, clientId: a.clientId, peer:list.data?.pages.flatMap(p=>p.items).find(c=>c.id===chosen)?.other });
+      const next={ call, clientId: a.clientId, peer:list.data?.pages.flatMap(p=>p.items).find(c=>c.id===chosen)?.other };
+      rememberCall(userId,next);setSelected(next);
       attempt.current = null;
     } catch (e) {
       setError(msg(e));
@@ -602,7 +641,7 @@ export function CallsPage() {
       const call = await api<Call>("/calls/" + item.id + "/accept", "PUT", {
         clientId: a.clientId,
       });
-      setSelected({ call, clientId: a.clientId,peer:item.caller });
+      const next={call,clientId:a.clientId,peer:item.caller};rememberCall(userId,next);setSelected(next);
       acceptAttempt.current = null;
       await qc.invalidateQueries({ queryKey: incomingKey });
     } catch (e) {
@@ -626,19 +665,22 @@ export function CallsPage() {
   const autoStarted=useRef("");
   useEffect(()=>{
     const conversation=params.get("conversation"),kind=params.get("kind");
-    if(!conversation||chosen!==conversation||busy||selected||!["audio","video"].includes(kind??""))return;
+    if(!conversation||chosen!==conversation||busy||selected||recovering||!["audio","video"].includes(kind??""))return;
     const key=conversation+":"+kind;if(autoStarted.current===key)return;
     autoStarted.current=key;
     setParams({conversation},{replace:true});
     void start(kind as Kind);
-  },[params,chosen,busy,selected]);
+  },[params,chosen,busy,selected,recovering]);
+  if(recovering)return <section className="card contentcard"><p role="status">Reconnecting your call…</p></section>;
   if (selected)
     return (
       <ActiveCall
-        key={selected.call.id}
+        key={selected.call.id+":"+(selected.call.epoch??0)}
         selected={selected}
+        onTerminal={()=>rememberCall(userId,null)}
+        onGeneration={call=>setSelected(current=>current?{...current,call}:null)}
         onDone={() => {
-          setSelected(null);
+          rememberCall(userId,null);setSelected(null);
           void qc.invalidateQueries({ queryKey: ["calls"] });
         }}
       />

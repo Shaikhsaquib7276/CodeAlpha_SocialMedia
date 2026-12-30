@@ -61,7 +61,10 @@ import {
 import { VideoPlayer, SharePost, ReelComposer } from "./phase7";
 import { MediaGallery, LinkedText } from "./media-ui";
 import { Film, Phone } from "lucide-react";
-import { CallsPage, IncomingCallBanner } from "./calls";
+import { CallsPage, IncomingCallBanner, ResumeCallBanner } from "./calls";
+import {AdminDashboard} from "./admin";
+import {ThemePicker,readTheme,type Theme} from "./themes";
+import {ReelsPage} from "./reels";
 import { InterestSettings } from "./phase9";
 import { Bell, Mail } from "lucide-react";
 import {
@@ -801,7 +804,7 @@ function TagPage({ user }: { user: User }) {
     </>
   );
 }
-function Profile({ user }: { user: User }) {
+function Profile({ user,theme,onTheme }: { user: User;theme:Theme;onTheme:(t:Theme)=>void }) {
   const { id } = useParams(),
     profile = useQuery({
       queryKey: ["profile", id],
@@ -884,6 +887,7 @@ function Profile({ user }: { user: User }) {
           <ErrorLine error={action.error} />
         </div>
       </section>
+      {p.id===user.id&&<ThemePicker theme={theme} onChange={onTheme}/>}
       <Feed user={user} author={p.id} />
     </>
   );
@@ -1083,9 +1087,8 @@ function Shell({
   onUser: (u: User) => void;
   onLogout: () => Promise<void>;
 }) {
-  const [dark, setDark] = useState(
-      () => localStorage.getItem("cl-theme") === "dark",
-    ),
+  const [theme,setTheme]=useState<Theme>(()=>readTheme(user.id)),
+    [systemDark,setSystemDark]=useState(()=>window.matchMedia("(prefers-color-scheme: dark)").matches),
     [error, setError] = useState<unknown>(null),
     navigate = useNavigate(),
     connected = useRealtime(user.id);
@@ -1093,10 +1096,9 @@ function Shell({
   const [moreOpen,setMoreOpen]=useState(false);
   useEffect(()=>{setMoreOpen(false);window.scrollTo(0,0);},[location.pathname]);
   const conversationPage=/^\/messages\/[^/]+$/.test(location.pathname), callPage=location.pathname==="/calls";
-  useEffect(() => {
-    document.body.classList.toggle("dark", dark);
-    localStorage.setItem("cl-theme", dark ? "dark" : "light");
-  }, [dark]);
+  const dark=theme==="dark"||(theme==="system"&&systemDark);
+  useEffect(()=>{const media=window.matchMedia("(prefers-color-scheme: dark)");const change=()=>setSystemDark(media.matches);media.addEventListener("change",change);return()=>media.removeEventListener("change",change);},[]);
+  useEffect(()=>{document.body.classList.toggle("dark",dark);document.body.dataset.theme=theme==="system"?(dark?"dark":"light"):theme;try{localStorage.setItem("cl-theme:"+user.id,theme);}catch{}},[theme,dark,user.id]);
   const links = [
     { to: "/", label: "Home", Icon: Home },
     { to: "/explore", label: "Explore", Icon: Compass },
@@ -1109,6 +1111,7 @@ function Shell({
     { to: "/bookmarks", label: "Saved", Icon: Bookmark },
     { to: "/profile/" + user.id, label: "Profile", Icon: UserRound },
     { to: "/settings", label: "Settings", Icon: Settings },
+    ...(user.role==="admin"?[{to:"/admin",label:"Admin",Icon:Shield}]:[]),
     ...(user.role === "admin" || user.role === "moderator"
       ? [{ to: "/moderation", label: "Moderation", Icon: Shield }]
       : []),
@@ -1123,20 +1126,21 @@ function Shell({
     <button
       className="iconbtn"
       aria-label="Toggle theme"
-      onClick={() => setDark(!dark)}
+      onClick={() => setTheme(dark?"light":"dark")}
     >
       {dark ? <Sun size={20} /> : <Moon size={20} />}
     </button>
   );
   async function logout() {
     try {
+      try{sessionStorage.removeItem("cl-call:"+user.id);}catch{}
       await onLogout();
     } catch (e) {
       setError(e);
     }
   }
   return (
-    <div className={"layout"+(conversationPage?" cl-thread-page":"")+(callPage?" cl-call-page":"")}>
+    <div className={"layout"+(conversationPage?" cl-thread-page":"")+(callPage?" cl-call-page":"")+(location.pathname==="/reels"?" cl-reels-layout":"")+(location.pathname==="/admin"?" cl-admin-layout":"")}>
       <aside className="side">
         <Brand />
         <div className="tagline">A little closer, every day.</div>
@@ -1191,6 +1195,7 @@ function Shell({
         </header>
         <ErrorLine error={error} />
         <IncomingCallBanner />
+        {!callPage&&<ResumeCallBanner userId={user.id}/>}
         <Routes>
           <Route path="/" element={<HomePage user={user} />} />
           <Route
@@ -1205,20 +1210,7 @@ function Shell({
           <Route path="/posts/:id" element={<SinglePost user={user} />} />
           <Route path="/discover/tag/:tag" element={<TagPage user={user} />} />
           <Route path="/stories" element={<Stories user={user} />} />
-          <Route
-            path="/reels"
-            element={
-              <section className="cl7-reels">
-                <div className="cl7-actions">
-                  <h2>Reels</h2>
-                  <Link className="follow" to="/reels/new">
-                    Create reel
-                  </Link>
-                </div>
-                <Feed user={user} mode="reels" />
-              </section>
-            }
-          />
+          <Route path="/reels" element={<ReelsPage/>} />
           <Route path="/reels/new" element={<ReelComposer />} />
           <Route
             path="/groups"
@@ -1232,7 +1224,7 @@ function Shell({
             path="/messages/:id"
             element={<Messages user={user} connected={connected} />}
           />
-          <Route path="/calls" element={<CallsPage />} />
+          <Route path="/calls" element={<CallsPage userId={user.id}/>} />
           <Route path="/notifications" element={<Notifications />} />
           <Route
             path="/bookmarks"
@@ -1243,12 +1235,14 @@ function Shell({
               </>
             }
           />
-          <Route path="/profile/:id" element={<Profile user={user} />} />
+          <Route path="/profile/:id" element={<Profile user={user} theme={theme} onTheme={setTheme}/>} />
+          <Route path="/admin" element={<AdminDashboard user={user}/>} />
           <Route path="/moderation" element={<Moderation user={user} />} />
           <Route
             path="/settings"
             element={
               <>
+                <ThemePicker theme={theme} onChange={setTheme}/>
                 <VerifyEmail user={user} />
                 <ProfilePhotos user={user} onUser={onUser} />
                 <InterestSettings />
