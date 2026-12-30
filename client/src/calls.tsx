@@ -56,7 +56,8 @@ function useIncoming() {
   return useQuery({
     queryKey: incomingKey,
     queryFn: () => api<{ items: Incoming[] }>("/calls/incoming"),
-    refetchInterval: 5000,
+    refetchInterval: 2500,
+    refetchIntervalInBackground: true,
     staleTime: 0,
     retry: false,
   });
@@ -179,6 +180,7 @@ function ActiveCall({
         throw new Error(
           "Camera and microphone require HTTPS or localhost and a supported browser.",
         );
+      setConnection("Requesting camera/microphone");
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video:
@@ -192,6 +194,7 @@ function ActiveCall({
       }
       mediaRef.current = stream;
       if (localEl.current) localEl.current.srcObject = stream;
+      setConnection("Connecting");
       const pc = new RTCPeerConnection({ iceServers: state.iceServers ?? [] });
       pcRef.current = pc;
       for (const track of stream.getTracks()) pc.addTrack(track, stream);
@@ -295,6 +298,12 @@ function ActiveCall({
             everConnected.current = true;
         }
       } catch (e) {
+        if (!alive()) return;
+        // Retry brief transport outages; the watchdog still enforces the session deadline.
+        if (e instanceof TypeError && Date.now() - lastState < 15000) {
+          timer = window.setTimeout(() => void poll(), 2000);
+          return;
+        }
         fail(e);
         return;
       }
