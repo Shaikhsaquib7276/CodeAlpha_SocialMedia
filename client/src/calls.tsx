@@ -79,7 +79,8 @@ export function IncomingCallBanner() {
   ) : null;
 }
 function gather(pc: RTCPeerConnection) {
-  if (pc.iceGatheringState === "complete") return Promise.resolve();
+  const hasCandidates = () => /(?:^|\r?\n)a=candidate:/m.test(pc.localDescription?.sdp ?? "");
+  if (pc.iceGatheringState === "complete") return hasCandidates() ? Promise.resolve() : Promise.reject(new Error("No ICE candidates found. Check network and TURN credentials."));
   return new Promise<void>((resolve, reject) => {
     const clean = () => {
       window.clearTimeout(timer);
@@ -88,7 +89,8 @@ function gather(pc: RTCPeerConnection) {
     const check = () => {
       if (pc.iceGatheringState === "complete") {
         clean();
-        resolve();
+        if (hasCandidates()) resolve();
+        else reject(new Error("No ICE candidates found. Check network and TURN credentials."));
       } else if (pc.signalingState === "closed") {
         clean();
         reject(new Error("Call closed."));
@@ -96,12 +98,10 @@ function gather(pc: RTCPeerConnection) {
     };
     const timer = window.setTimeout(() => {
       clean();
-      reject(
-        new Error(
-          "ICE gathering timed out. Check your STUN/TURN configuration.",
-        ),
-      );
-    }, 15000);
+      // An unreachable endpoint must not discard candidates from reachable ones.
+      if (pc.signalingState !== "closed" && hasCandidates()) resolve();
+      else reject(new Error("ICE gathering timed out without usable candidates. Check TURN credentials and network access."));
+    }, 30000);
     pc.addEventListener("icegatheringstatechange", check);
     check();
   });
