@@ -208,7 +208,7 @@ function ActiveCall({
       const pc = new RTCPeerConnection({ iceServers: state.iceServers ?? [] });
       pcRef.current = pc;
       pc.onicecandidate = event => {
-        if(!alive()||!event.candidate)return;
+        if(!alive()||!event.candidate?.candidate)return;
         localCandidates.push(event.candidate.toJSON());
         scheduleCandidates();
       };
