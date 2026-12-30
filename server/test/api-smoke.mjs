@@ -198,6 +198,22 @@ const pushLog=path.join(pushWork,"events.jsonl");
 const {privateKey}=generateKeyPairSync("rsa",{modulusLength:2048,privateKeyEncoding:{format:"pem",type:"pkcs8"},publicKeyEncoding:{format:"pem",type:"spki"}});
 const ecdh=createECDH("prime256v1");ecdh.generateKeys();
 const publicWeb={apiKey:"ci-public-key-only",projectId:"connectloop-ci",messagingSenderId:"1234567890",appId:"1:1234567890:web:abcdef"};
+// Exercise configuration diagnostics without connecting to external services.
+function checkPushConfig(overrides,expected){
+  const env={...process.env,FCM_WEB_CONFIG:JSON.stringify(publicWeb),FCM_VAPID_PUBLIC_KEY:ecdh.getPublicKey().toString("base64url"),
+    FCM_SERVICE_ACCOUNT_JSON:JSON.stringify({project_id:"connectloop-ci",client_email:"ci@example.com",private_key:privateKey}),...overrides};
+  const output=execFileSync(process.execPath,["--input-type=module","-e","console.warn=(...v)=>console.log(...v); await import('./server/dist/push.js')"],{env,encoding:"utf8"});
+  assert.ok(output.includes(expected),"Expected safe FCM diagnostic");
+  assert.ok(!output.includes("PRIVATE KEY")&&!output.includes("ci@example.com")&&!output.includes("ci-public-key-only"),"Configuration diagnostics must not reveal credentials");
+}
+checkPushConfig({FCM_WEB_CONFIG:""},"FCM_WEB_CONFIG is missing or empty");
+checkPushConfig({FCM_WEB_CONFIG:"const firebaseConfig = {}"},"FCM_WEB_CONFIG is not valid JSON");
+checkPushConfig({FCM_WEB_CONFIG:"{}"},"FCM_WEB_CONFIG has missing or invalid fields");
+checkPushConfig({FCM_VAPID_PUBLIC_KEY:"invalid"},"FCM_VAPID_PUBLIC_KEY must be the complete");
+checkPushConfig({FCM_WEB_CONFIG:JSON.stringify({...publicWeb,projectId:"different-project"})},"projectId does not match");
+checkPushConfig({FCM_SERVICE_ACCOUNT_JSON:JSON.stringify({project_id:"connectloop-ci",client_email:"ci@example.com",private_key:"invalid"})},"private_key cannot be parsed");
+checkPushConfig({FCM_VAPID_PUBLIC_KEY:" "+ecdh.getPublicKey().toString("base64url")+"= "},"Web push configuration validated");
+console.log("FCM configuration diagnostics and public key normalization passed.");
 const productionServer = spawn(process.execPath, ["--import","./server/test/push-provider-mock.mjs","server/dist/index.js"], {
   cwd: new URL("../../", import.meta.url),
   env: {...process.env, NODE_ENV: "production", PORT: String(productionPort),
