@@ -128,9 +128,11 @@ MEDIA_DIR=/tmp/connectloop-media
 FFMPEG_PATH=/usr/bin/ffmpeg
 FFPROBE_PATH=/usr/bin/ffprobe
 MEDIA_STORAGE=cloudinary
-CLOUDINARY_CLOUD_NAME=YOUR_CLOUD_NAME
-CLOUDINARY_API_KEY=YOUR_API_KEY
-CLOUDINARY_API_SECRET=YOUR_API_SECRET
+# Choose either CLOUDINARY_URL or the three split credentials below.
+CLOUDINARY_URL=cloudinary://YOUR_API_KEY:YOUR_API_SECRET@YOUR_CLOUD_NAME
+# CLOUDINARY_CLOUD_NAME=YOUR_CLOUD_NAME
+# CLOUDINARY_API_KEY=YOUR_API_KEY
+# CLOUDINARY_API_SECRET=YOUR_API_SECRET
 # Optional: select a STUN provider you permit, e.g.
 # CALL_STUN_URL=stun:stun.l.google.com:19302
 # For cross-network calls, configure a reachable TURN provider:
@@ -140,6 +142,8 @@ CLOUDINARY_API_SECRET=YOUR_API_SECRET
 # CALL_TURN_USERNAME=YOUR_MANAGED_USERNAME
 # CALL_TURN_CREDENTIAL=YOUR_MANAGED_CREDENTIAL
 ```
+
+If CLOUDINARY_URL is set, it takes precedence over the three split variables. Copy it from the Console API Keys page, replace placeholders, and keep it private. Render logs classify provider failures without printing credentials.
 
 Cloudinary uploads use authenticated delivery; existing application authorization checks
 remain in force for posts, stories, profile photos, direct messages and videos.
