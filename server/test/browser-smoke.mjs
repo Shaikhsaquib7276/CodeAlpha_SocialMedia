@@ -131,7 +131,12 @@ try {
     await q.getByRole("button",{name:"Accept",exact:true}).click({timeout:35000});
     try {
       await Promise.all([p,q].map(async page=>{
-        await page.waitForFunction(async kind=>{
+        // Playwright waitForFunction sees a pending Promise as truthy in some
+        // browser versions. Explicitly await getStats on each polling attempt.
+        const deadline=Date.now()+90000;
+        let connected=false;
+        while(Date.now()<deadline){
+          const received=await page.evaluate(async kind=>{
           const pc=window.__ciPeers?.at(-1);
           const element=document.querySelector("[aria-label='Remote call media']");
           const stream=element?.srcObject;
@@ -146,7 +151,14 @@ try {
             (kind==="audio" || (received.some(s=>s.kind==="video" && s.framesDecoded>0) &&
               stream.getVideoTracks().some(t=>t.readyState==="live"&&!t.muted) && element.videoWidth>0)) &&
             !element.paused && element.currentTime>0.2;
-        },kind,{timeout:90000});
+          },kind);
+
+          if(received && await page.getByRole("button",{name:"Mute",exact:true}).isEnabled()){
+            connected=true;break;
+          }
+          await new Promise(resolve=>setTimeout(resolve,500));
+        }
+        assert.ok(connected,"Expected connected call with received "+kind+" media through TURN");
         assert.ok(await page.getByRole("button",{name:"Mute",exact:true}).isEnabled());
       }));
     } catch(err) {
