@@ -25,10 +25,13 @@ fun ReelsScreen(api:Api,items:List<JSONObject>,foreground:Boolean,modifier:Modif
     if(items.isEmpty()){Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center){LoopEmpty(if(busy)"Loading reels…" else "No reels yet",busy)};return}
     val pager=rememberPagerState(pageCount={items.size})
     val context=LocalContext.current
+    val prefs=remember{context.getSharedPreferences("reels_audio",android.content.Context.MODE_PRIVATE)}
+    var muted by remember{mutableStateOf(prefs.getBoolean("muted",true))}
+    val call by CallRuntime.state.collectAsState()
     VerticalPager(state=pager,modifier=modifier.fillMaxWidth(),key={items[it].getString("id")}){page->
         val post=items[page];val id=post.getString("id")
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(17.dp)).background(Color.Black)){
-            if(pager.settledPage==page)key(id){NativeVideo(api,id,foreground,Modifier.fillMaxSize(),autoplay=true)}
+            if(pager.settledPage==page)key(id){NativeVideo(api,id,foreground && call.call==null && !call.starting,Modifier.fillMaxSize(),autoplay=true,sharedMuted=muted,onMuteChanged={muted=it;prefs.edit().putBoolean("muted",it).apply()})}
             else RemoteImage(api,"/posts/$id/video/poster",Modifier.fillMaxSize(),ContentScale.Crop)
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(200.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=0.82f)))))
             Column(Modifier.align(Alignment.BottomEnd).padding(end=5.dp,bottom=30.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){

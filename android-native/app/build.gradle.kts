@@ -11,8 +11,8 @@ android {
         applicationId = "com.connectloop.nativeapp"
         minSdk = 24
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.11.1"
+        versionCode = 20
+        versionName = "0.12.0"
     }
     buildFeatures { compose = true }
     compileOptions {
