@@ -1,7 +1,7 @@
 name: Native Android APK
 on:
   push:
-    branches: [feat/native-android-app]
+    branches: [feat/native-android-app, feat/native-ui-redesign]
     paths: ['android-native/**', '.github/workflows/native-android.yml']
   workflow_dispatch:
 permissions:

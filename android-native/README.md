@@ -34,3 +34,6 @@ Native WebRTC peer connection with microphone/camera runtime permission, outgoin
 
 ## v0.8.1 — reliability pass
 Direct text messages are saved in an encrypted SQLite outbox before network send; explicit retry reuses server idempotency UUID. Maximum 100 per account; clear on logout. No background auto-send or offline sign-in. Image send retries retain upload ID and UUID while the composer is unchanged. Bounded image reads and sampled decoding reduce memory risk. Group owner rename/remove/transfer and leave controls use existing management routes. Compilation and device validation pending. Google sign-in, voice/document attachment backend, automatic sync and background calling remain open.
+
+## v0.9.0 redesign branch
+Teal/indigo design system, system sans typography, animated auth hero, native icon navigation, compact chat header and composer, conversation search, full-row chat opening, message ticks, feed action icons and on-demand composer, profile metrics and loaded post grid, activity rows. Existing backend unchanged; compile and device validation required.
