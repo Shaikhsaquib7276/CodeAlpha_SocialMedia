@@ -19,7 +19,7 @@ internal class NativePeer(private val context: Context, private val video: Boole
     private val oldSpeaker = audioManager.isSpeakerphoneOn
     private val queue = java.util.concurrent.ConcurrentLinkedQueue<IceCandidate>()
     private val remoteIds = mutableSetOf<String>()
-    private var remoteTrack: VideoTrack? = null
+    @Volatile private var remoteTrack: VideoTrack? = null
     private var capturer: CameraVideoCapturer? = null
     private var helper: SurfaceTextureHelper? = null
     private var videoSource: VideoSource? = null
@@ -55,7 +55,7 @@ internal class NativePeer(private val context: Context, private val video: Boole
                 if (urls.any { it.isBlank() }) continue
                 ice += PeerConnection.IceServer.builder(urls).setUsername(s.optString("username")).setPassword(s.optString("credential")).createIceServer()
             }
-            val config = PeerConnection.RTCConfiguration(ice).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY }
+            val config = PeerConnection.RTCConfiguration(ice).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
             val peer = f.createPeerConnection(config, object : PeerConnection.Observer {
                 override fun onSignalingChange(state: PeerConnection.SignalingState) {}
                 override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) { connection = state.name }

@@ -2,6 +2,9 @@ package com.connectloop.nativeapp
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,3 +55,23 @@ fun LoopTheme(dark:Boolean,content:@Composable ()->Unit) {
 }
 @Composable fun ProfileStat(value:String,label:String) { Column(horizontalAlignment=Alignment.CenterHorizontally) { Text(value,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleLarge); Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant) } }
 @Composable fun LoopEmpty(text:String,busy:Boolean) { Column(Modifier.fillMaxWidth().padding(36.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) { if(busy) CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp) else Icon(Icons.Default.Forum,null,Modifier.size(42.dp),tint=MaterialTheme.colorScheme.primary); Text(text,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) } }
+
+@Composable fun ReferenceLoginHero() {
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Image(painter=androidx.compose.ui.res.painterResource(R.drawable.login_hero),contentDescription="ConnectLoop social connections illustration",modifier=Modifier.fillMaxWidth().aspectRatio(400f/181f),contentScale=androidx.compose.ui.layout.ContentScale.Fit)
+        Row(Modifier.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){LoopBrand(35);Spacer(Modifier.width(9.dp));Text("ConnectLoop",fontSize=27.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.8).sp,color=Color.White)}
+    }
+}
+@Composable fun referenceLoginFieldColors()=OutlinedTextFieldDefaults.colors(
+    focusedBorderColor=Color(0xFF35E6C6),unfocusedBorderColor=Color(0xFF475A72),
+    focusedContainerColor=Color(0xFF0D1B28),unfocusedContainerColor=Color(0xFF0D1B28),
+    focusedTextColor=Color.White,unfocusedTextColor=Color.White,
+    focusedPlaceholderColor=Color(0xFFB7C6D2),unfocusedPlaceholderColor=Color(0xFFB7C6D2),
+    focusedLeadingIconColor=Color.White,unfocusedLeadingIconColor=Color(0xFFE5EDF1)
+)
+@Composable fun ReferenceLoginAction(label:String,modifier:Modifier=Modifier,enabled:Boolean,onClick:()->Unit){
+    val shape=RoundedCornerShape(28.dp)
+    Box(modifier.height(50.dp).clip(shape).background(if(enabled)Brush.verticalGradient(listOf(Color(0xFF16B8A3),Color(0xFF07665F),Color(0xFF124E55))) else Brush.verticalGradient(listOf(Color(0xFF334B51),Color(0xFF263940)))).then(if(enabled)Modifier.border(1.5.dp,Brush.linearGradient(listOf(Color(0xFF58FFE2),Color(0xFF2CC6B5),Color(0xFF8776E6))),shape)else Modifier).clickable(enabled=enabled,onClick=onClick),contentAlignment=Alignment.Center){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){Text(label,fontSize=16.sp,fontWeight=FontWeight.Bold,color=Color.White);Icon(Icons.Default.ArrowForward,null,tint=Color.White,modifier=Modifier.size(22.dp))}
+    }
+}

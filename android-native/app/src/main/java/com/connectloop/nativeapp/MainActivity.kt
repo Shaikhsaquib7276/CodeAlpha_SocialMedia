@@ -381,21 +381,23 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     }
                 }
             } else if (user == null) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AuthHero()
+                LoopTheme(true) {
+                Column(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF08141D)).verticalScroll(rememberScrollState()), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReferenceLoginHero()
+                Text(when (mode) { "Login" -> "Welcome Back 👋"; "Register" -> "Create Account"; "Forgot" -> "Recover your account"; else -> "Choose a new password" }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color=Color.White,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                Text(if(mode=="Login") "Rejoin your circle, share moments, and stay connected on ConnectLoop." else "Your circle. Your moments. Your ConnectLoop.", color=Color(0xFFB7C6D2),textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.padding(horizontal=10.dp),fontSize=14.sp)
                 Spacer(Modifier.height(8.dp))
-                Text(when (mode) { "Login" -> "Welcome back"; "Register" -> "Create your account"; "Forgot" -> "Recover your account"; else -> "Choose a new password" }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Share moments. Find your people. Stay in the loop.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(listOf(Color(0xFF142331),Color(0xFF0A1822)))).border(1.dp,Brush.linearGradient(listOf(Color(0xFF40556A),Color(0xFF22665C),Color(0xFF564278))),RoundedCornerShape(24.dp)).padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if (mode == "Register") {
                     OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 if (mode == "Reset") OutlinedTextField(resetLink, { resetLink = it }, label = { Text("Paste recovery link or token") }, modifier = Modifier.fillMaxWidth())
-                if (mode != "Reset") OutlinedTextField(email, { email = it }, label = { Text("Email address") }, leadingIcon={Icon(Icons.Default.Email,null)}, shape=RoundedCornerShape(18.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (mode != "Forgot") OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = if(passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon={IconButton(onClick={passwordVisible=!passwordVisible}){Icon(if(passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,"Toggle password visibility")}}, leadingIcon={Icon(Icons.Default.Lock,null)}, singleLine = true, modifier = Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp))
+                if (mode != "Reset") OutlinedTextField(email, { email = it }, placeholder = { Text("Email address") }, leadingIcon={Icon(Icons.Default.Email,null)}, shape=RoundedCornerShape(18.dp),colors=referenceLoginFieldColors(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (mode != "Forgot") OutlinedTextField(password, { password = it }, placeholder = { Text("Password") }, colors=referenceLoginFieldColors(),visualTransformation = if(passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon={IconButton(onClick={passwordVisible=!passwordVisible}){Icon(if(passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,"Toggle password visibility")}}, leadingIcon={Icon(Icons.Default.Lock,null)}, singleLine = true, modifier = Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp))
                 if (mode == "Register" || mode == "Reset") OutlinedTextField(confirmPassword, { confirmPassword = it }, label = { Text("Confirm password (12+ characters)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                 if(mode=="Login") Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){TextButton(onClick={mode="Forgot";password="";error="";info=""}){Text("Forgot password?")}}
-                GradientAction(when(mode){"Forgot"->"Send recovery email";"Register"->"Create account";"Reset"->"Reset password";else->"Sign in"},Icons.Default.ArrowForward,Modifier.fillMaxWidth(),!busy&&(if(mode=="Reset")resetLink.isNotBlank() else email.isNotBlank()),onClick = {
+                ReferenceLoginAction(when(mode){"Forgot"->"Send recovery email";"Register"->"Create account";"Reset"->"Reset password";else->"Sign In"},Modifier.fillMaxWidth(),!busy&&(if(mode=="Reset")resetLink.isNotBlank() else email.isNotBlank()),onClick = {
                     run {
                         if (mode == "Register" || mode == "Reset") {
                             require(password.length >= 12 && password.toByteArray().size <= 72) { "Use at least 12 characters and at most 72 bytes." }
@@ -418,10 +420,16 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                         }
                     }
                 })
-                if(mode=="Login") OutlinedButton(enabled=!busy,onClick={mode="Register";password="";error="";info=""},modifier=Modifier.fillMaxWidth().height(48.dp),shape=RoundedCornerShape(20.dp)){Icon(Icons.Default.PersonAdd,null);Spacer(Modifier.width(8.dp));Text("Create account")}
+                if(mode=="Login") OutlinedButton(enabled=!busy,onClick={mode="Register";password="";error="";info=""},modifier=Modifier.fillMaxWidth().height(48.dp),shape=RoundedCornerShape(20.dp)){Icon(Icons.Default.PersonAdd,null);Spacer(Modifier.width(8.dp));Text("Create Account",color=Color.White)}
                 else TextButton(enabled=!busy,onClick={mode="Login";password="";confirmPassword="";resetLink="";error="";info=""},modifier=Modifier.fillMaxWidth()){Text("Back to sign in")}
                 if(mode=="Forgot") TextButton(onClick={mode="Reset";error="";info=""},modifier=Modifier.fillMaxWidth()){Text("I have a recovery link")}
-                if(mode=="Login") Text("Google sign-in will be available after configuration.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterHorizontally))
+                if(mode=="Login") {
+                    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){HorizontalDivider(Modifier.weight(1f),color=Color(0xFF425362));Text("Or continue with",color=Color(0xFFB7C6D2),fontSize=12.sp);HorizontalDivider(Modifier.weight(1f),color=Color(0xFF425362))}
+                    OutlinedButton(onClick={info="Google sign-in is not configured yet."},modifier=Modifier.fillMaxWidth().height(48.dp),shape=RoundedCornerShape(24.dp),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF626B91))){Text("G",fontSize=23.sp,fontWeight=FontWeight.ExtraBold,color=Color(0xFF4285F4));Spacer(Modifier.width(10.dp));Text("Continue with Google",color=Color.White)}
+                }
+                }
+                Spacer(Modifier.height(12.dp))
+                }
                 }
             } else {
                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
