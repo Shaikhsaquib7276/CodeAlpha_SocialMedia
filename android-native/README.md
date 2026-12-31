@@ -37,3 +37,6 @@ Direct text messages are saved in an encrypted SQLite outbox before network send
 
 ## v0.9.0 redesign branch
 Teal/indigo design system, system sans typography, animated auth hero, native icon navigation, compact chat header and composer, conversation search, full-row chat opening, message ticks, feed action icons and on-demand composer, profile metrics and loaded post grid, activity rows. Existing backend unchanged; compile and device validation required.
+
+## v0.9.1 design pass
+Full-window foreground call dialogs, call icon controls, remote video rendering, vertical reels pager (muted autoplay with player controls), group message bubbles, and custom launcher icon. Uses built-in Android sans-serif, not downloaded fonts. Profile banner is decorative and loaded post count is not a total; actual avatar/cover upload and detailed profile interactions remain outside this pass. UI build and device testing pending.

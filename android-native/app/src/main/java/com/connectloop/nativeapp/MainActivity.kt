@@ -294,7 +294,6 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (user != null) key(user!!.optString("id")) { CallPanel(api, thread?.optString("id"), foreground, !cachedContent) }
             if (cachedContent && user != null) Text("Offline snapshot — text messages can be saved for manual retry.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             AnimatedVisibility(error.isNotEmpty()) { Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) { Text(error, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer) } }
             if (info.isNotEmpty()) Text(info)
@@ -378,6 +377,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                         IconButton(enabled = !busy, onClick = { run { load() } }) { Icon(Icons.Default.Refresh, "Refresh") }
                     }
                 }
+                key(user!!.optString("id")) { CallPanel(api, thread?.optString("id"), foreground, !cachedContent, thread?.optJSONObject("other")?.optString("displayName").orEmpty()) }
                 if (thread == null && tab == "Chats") {
                     OutlinedTextField(chatSearch,{ chatSearch = it },singleLine = true,placeholder = { Text("Search conversations") },leadingIcon = { Icon(Icons.Default.Search,null) },shape = RoundedCornerShape(28.dp),modifier = Modifier.fillMaxWidth())
                 }
@@ -437,7 +437,12 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                         listOf("discover" to "For you", "following" to "Following", "saved" to "Saved", "reels" to "Reels").forEach { (value, label) -> FilterChip(selected = feedMode == value, enabled = !busy, onClick = { feedMode = value; run { load() } }, label = { Text(label) }) }
                     }
                     val visibleRows = if (tab == "Chats" && thread == null && chatSearch.isNotBlank()) rows.filter { it.optJSONObject("other")?.optString("displayName").orEmpty().contains(chatSearch,true) } else rows
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth().then(if (thread != null) Modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.4f)) else Modifier), state = listState, verticalArrangement = Arrangement.spacedBy(if (thread != null) 5.dp else 9.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    if (thread == null && tab == "Feed" && feedMode == "reels" && !composing) {
+                        ReelsScreen(api, rows.filter { it.optBoolean("hasVideo") }, foreground, Modifier.weight(1f), busy,
+                            onLike = { item -> run { api.request("/posts/" + item.getString("id") + "/likes",if(item.optBoolean("liked")) "DELETE" else "PUT"); load() } },
+                            onComment = { item -> run { comments = api.request("/posts/" + item.getString("id") + "/comments").items(); commentText = ""; commentPost = item } },
+                            onSave = { item -> run { api.request("/posts/" + item.getString("id") + "/bookmarks",if(item.optBoolean("saved")) "DELETE" else "PUT"); load() } })
+                    } else LazyColumn(Modifier.weight(1f).fillMaxWidth().then(if (thread != null) Modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.4f)) else Modifier), state = listState, verticalArrangement = Arrangement.spacedBy(if (thread != null) 5.dp else 9.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                         if (visibleRows.isEmpty()) item { LoopEmpty(if (busy) "Loading…" else when(tab) { "Chats" -> "Start a conversation"; "Activity" -> "You’re all caught up"; "People" -> "Find your people"; else -> "Nothing to show yet" }, busy) }
                         items(visibleRows, key = { it.optString("id") }) { item ->
                             val currentThread = thread
@@ -464,7 +469,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                         if (item.optInt("unread") > 0) Badge(containerColor = MaterialTheme.colorScheme.primary) { Text(item.optInt("unread").toString()) }
                                     }
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha=.4f))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.4f))
                             } else {
                                 Card(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     when (tab) {

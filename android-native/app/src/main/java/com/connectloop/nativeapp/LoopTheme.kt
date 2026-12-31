@@ -27,16 +27,16 @@ fun LoopTheme(dark:Boolean,content:@Composable ()->Unit) {
     val base=Typography()
     MaterialTheme(colorScheme=scheme,typography=base.copy(
         headlineLarge=base.headlineLarge.copy(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.ExtraBold,letterSpacing=(-1).sp),
-        headlineSmall=base.headlineSmall.copy(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.ExtraBold,letterSpacing=(-.6).sp),
-        titleLarge=base.titleLarge.copy(fontWeight=FontWeight.Bold,letterSpacing=(-.4).sp),
+        headlineSmall=base.headlineSmall.copy(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.6).sp),
+        titleLarge=base.titleLarge.copy(fontWeight=FontWeight.Bold,letterSpacing=(-0.4).sp),
         titleMedium=base.titleMedium.copy(fontWeight=FontWeight.SemiBold),
         bodyLarge=base.bodyLarge.copy(lineHeight=23.sp),
         bodyMedium=base.bodyMedium.copy(lineHeight=20.sp)
     ),shapes=Shapes(small=RoundedCornerShape(10.dp),medium=RoundedCornerShape(16.dp),large=RoundedCornerShape(24.dp)),content=content)
 }
 @Composable fun LoopBrand(size:Int) {
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size*.28).dp)).background(LoopGradient),contentAlignment=Alignment.Center) {
-        Icon(Icons.Default.Forum,contentDescription="ConnectLoop",tint=Color.White,modifier=Modifier.size((size*.55).dp))
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size*0.28).dp)).background(LoopGradient),contentAlignment=Alignment.Center) {
+        Icon(Icons.Default.Forum,contentDescription="ConnectLoop",tint=Color.White,modifier=Modifier.size((size*0.55).dp))
     }
 }
 @Composable fun AuthHero() {

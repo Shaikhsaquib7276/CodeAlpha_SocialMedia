@@ -2,6 +2,8 @@ package com.connectloop.nativeapp
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -55,7 +57,7 @@ fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifi
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         if (group == null) {
-            Button(enabled = !busy, onClick = { action { eligible = api.request("/groups/eligible").items(); selected = emptySet(); name = ""; creating = true } }) { Text("New group") }
+            Button(enabled = !busy, modifier=Modifier.fillMaxWidth().height(48.dp), shape=RoundedCornerShape(16.dp), onClick = { action { eligible = api.request("/groups/eligible").items(); selected = emptySet(); name = ""; creating = true } }) { Text("+ New group") }
             LazyColumn(Modifier.weight(1f)) {
                 items(groups) { item ->
                     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -75,11 +77,12 @@ fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifi
             }
             TextButton(enabled = !busy, onClick = { group = null; messages = emptyList(); draft = "" }) { Text("All groups") }
             LazyColumn(Modifier.weight(1f)) { items(messages) { item ->
-                Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) { Column(Modifier.padding(10.dp)) {
+                val mine = item.optString("senderId") == userId
+                Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=3.dp),horizontalArrangement=if(mine) Arrangement.End else Arrangement.Start) { Surface(shape=RoundedCornerShape(16.dp),color=if(mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) { Column(Modifier.widthIn(max=280.dp).padding(12.dp)) {
                     Text(if (item.optString("senderId") == userId) "You" else item.optString("sender"), style = MaterialTheme.typography.labelMedium)
                     Text(item.optString("text"))
                     if (item.optString("senderId") == userId) Text("Read by " + item.optInt("readBy"), style = MaterialTheme.typography.labelSmall)
-                } }
+                } } }
             } }
             TextButton(enabled = !busy && messages.isNotEmpty(), onClick = { action { api.request("/groups/" + group!!.getString("id") + "/read", "PUT", json("messageId" to messages.last().getString("id"))); refresh() } }) { Text("Mark read") }
             OutlinedTextField(draft, { draft = it; sendId = UUID.randomUUID().toString() }, label = { Text("Message") }, enabled = !busy, modifier = Modifier.fillMaxWidth())

@@ -5,6 +5,16 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -21,10 +31,11 @@ import java.util.UUID
 
 private data class CallIntent(val kind: String, val conversationId: String?, val incomingId: String?)
 @Composable
-fun CallPanel(api: Api, threadId: String?, foreground: Boolean, enabled: Boolean) {
+fun CallPanel(api: Api, threadId: String?, foreground: Boolean, enabled: Boolean, contactName: String = "") {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clientId = remember { UUID.randomUUID().toString() }
+    var callerName by remember { mutableStateOf("") }
     var incoming by remember { mutableStateOf<JSONObject?>(null) }
     var active by remember { mutableStateOf<JSONObject?>(null) }
     var pending by remember { mutableStateOf<CallIntent?>(null) }
@@ -44,6 +55,7 @@ fun CallPanel(api: Api, threadId: String?, foreground: Boolean, enabled: Boolean
     }
     fun begin(request: CallIntent) {
         action {
+            callerName = if(request.incomingId != null) incoming?.optJSONObject("caller")?.optString("displayName").orEmpty() else contactName
             active = if (request.incomingId != null)
                 api.request("/calls/" + request.incomingId + "/accept", "PUT", json("clientId" to clientId))
             else api.request("/calls", "POST", json("conversationId" to requireNotNull(request.conversationId), "kind" to request.kind, "clientId" to clientId))
@@ -132,33 +144,60 @@ fun CallPanel(api: Api, threadId: String?, foreground: Boolean, enabled: Boolean
             }
         } finally { peer = null; media?.close() }
     }
-    if (threadId != null && active == null && incoming == null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(enabled = enabled && !busy && foreground, onClick = { ask(CallIntent("audio", threadId, null)) }) { Text("Audio call") }
-        TextButton(enabled = enabled && !busy && foreground, onClick = { ask(CallIntent("video", threadId, null)) }) { Text("Video call") }
+    if (threadId != null && active == null && incoming == null) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.End) {
+        IconButton(enabled = enabled && !busy && foreground,onClick = { ask(CallIntent("audio", threadId, null)) }) { Icon(Icons.Default.Call,"Audio call",tint=MaterialTheme.colorScheme.primary) }
+        IconButton(enabled = enabled && !busy && foreground,onClick = { ask(CallIntent("video", threadId, null)) }) { Icon(Icons.Default.Videocam,"Video call",tint=MaterialTheme.colorScheme.primary) }
     }
-    if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    if (message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
     if (incoming != null && active == null && foreground) {
         val invite = incoming!!
-        AlertDialog(onDismissRequest = {}, title = { Text("Incoming " + invite.optString("kind") + " call") }, text = { Text(invite.optJSONObject("caller")?.optString("displayName") ?: "ConnectLoop contact") },
-            confirmButton = { TextButton(enabled = !busy, onClick = { ask(CallIntent(invite.optString("kind"), null, invite.getString("id"))) }) { Text("Accept") } },
-            dismissButton = { TextButton(enabled = !busy, onClick = { action { api.request("/calls/" + invite.getString("id") + "/decline", "PUT"); incoming = null } }) { Text("Decline") } })
+        Dialog(onDismissRequest = {},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=false,dismissOnClickOutside=false)) {
+            CallCanvas {
+                Text("Incoming " + invite.optString("kind") + " call",color=Color(0xFF9EE6D0),style=MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.weight(1f))
+                LoopBrand(96)
+                Text(invite.optJSONObject("caller")?.optString("displayName") ?: "ConnectLoop contact",color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                    CallControl("Decline",Icons.Default.CallEnd,Color(0xFFDD4962),!busy) { action { api.request("/calls/" + invite.getString("id") + "/decline","PUT"); incoming=null } }
+                    CallControl("Accept",if(invite.optString("kind")=="video") Icons.Default.Videocam else Icons.Default.Call,Color(0xFF138C72),!busy) { ask(CallIntent(invite.optString("kind"),null,invite.getString("id"))) }
+                }
+            }
+        }
     }
     if (active != null && foreground) {
         val call = active!!
         val p = peer
-        AlertDialog(onDismissRequest = {}, title = { Text(if (call.optString("status") == "ringing") "Ringing…" else "Call in progress") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (p == null) call.optString("status") else p.connection)
-                if (p != null && call.optString("kind") == "video") AndroidView(factory = { p.remoteView }, modifier = Modifier.fillMaxWidth().height(240.dp))
-                if (p != null) {
-                    Row { TextButton(onClick = { muted = !muted; p.mute(muted) }) { Text(if (muted) "Unmute" else "Mute") }
-                        TextButton(onClick = { speaker = !speaker; p.speaker(speaker) }) { Text(if (speaker) "Earpiece" else "Speaker") } }
-                    if (call.optString("kind") == "video") TextButton(onClick = { runCatching { cameraOff = !cameraOff; p.cameraOff(cameraOff) } }) { Text(if (cameraOff) "Camera on" else "Camera off") }
+        Dialog(onDismissRequest={},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=false,dismissOnClickOutside=false)) {
+            CallCanvas {
+                Text("CONNECTLOOP • " + call.optString("kind").uppercase(),color=Color(0xFF9EE6D0),style=MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(10.dp))
+                Text(callerName.ifBlank { "ConnectLoop contact" },color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                Text(if(call.optString("status")=="ringing") "Ringing…" else p?.connection ?: "Connecting…",color=Color(0xFFB9D6D0))
+                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                    if(p != null && call.optString("kind")=="video") key(p) { AndroidView(factory={ p.remoteView },modifier=Modifier.fillMaxSize()) }
+                    else LoopBrand(104)
+                }
+                if(p != null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                    CallControl(if(muted) "Unmute" else "Mute",if(muted) Icons.Default.MicOff else Icons.Default.Mic,if(muted) Color(0xFF6256CE) else Color(0xFF314A50)) { muted = !muted; p.mute(muted) }
+                    CallControl(if(speaker) "Earpiece" else "Speaker",Icons.Default.VolumeUp,if(speaker) Color(0xFF6256CE) else Color(0xFF314A50)) { speaker = !speaker; p.speaker(speaker) }
+                    if(call.optString("kind")=="video") CallControl(if(cameraOff) "Camera on" else "Camera off",if(cameraOff) Icons.Default.VideocamOff else Icons.Default.Videocam,Color(0xFF314A50)) { runCatching { p.cameraOff(!cameraOff); cameraOff = !cameraOff } }
+                }
+                Spacer(Modifier.height(16.dp))
+                CallControl("End call",Icons.Default.CallEnd,Color(0xFFDD4962)) {
+                    val callId=call.getString("id"); active=null
+                    scope.launch { try { api.request("/calls/$callId/end","PUT",json("clientId" to clientId)) } catch(e:CancellationException){throw e} catch(_:Exception){ message="Call closed locally." } }
                 }
             }
-        }, confirmButton = { TextButton(onClick = {
-            val callId = call.getString("id"); active = null
-            scope.launch { try { api.request("/calls/$callId/end", "PUT", json("clientId" to clientId)) } catch (e: CancellationException) { throw e } catch (_: Exception) { message = "Call closed locally." } }
-        }) { Text("End call") } })
+        }
+    }
+}
+@Composable private fun CallCanvas(content: @Composable ColumnScope.()->Unit) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10272D),Color(0xFF122020),Color(0xFF10171B)))).safeDrawingPadding().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+}
+@Composable private fun CallControl(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,color:Color,enabled:Boolean=true,onClick:()->Unit) {
+    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+        FilledIconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(60.dp),shape=CircleShape,colors=IconButtonDefaults.filledIconButtonColors(containerColor=color,contentColor=Color.White)) { Icon(icon,label,modifier=Modifier.size(28.dp)) }
+        Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall)
     }
 }

@@ -17,7 +17,7 @@ import androidx.media3.ui.PlayerView
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
-fun NativeVideo(api: Api, postId: String, foreground: Boolean) {
+fun NativeVideo(api: Api, postId: String, foreground: Boolean, modifier: Modifier = Modifier.fillMaxWidth().height(280.dp), autoplay: Boolean = false) {
     val context = LocalContext.current
     var error by remember(postId) { mutableStateOf("") }
     val player = remember(postId) {
@@ -26,13 +26,14 @@ fun NativeVideo(api: Api, postId: String, foreground: Boolean) {
             addListener(object : Player.Listener {
                 override fun onPlayerError(e: PlaybackException) { error = "Video unavailable. Close and retry." }
             })
+            if(autoplay) { repeatMode = Player.REPEAT_MODE_ONE; volume = 0f }
             prepare()
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    LaunchedEffect(foreground) { if (!foreground) player.pause() }
-    Column {
-        AndroidView(factory = { PlayerView(it).apply { this.player = player } }, modifier = Modifier.fillMaxWidth().height(280.dp))
-        if (error.isNotEmpty()) Text(error)
+    LaunchedEffect(foreground) { if (!foreground) player.pause() else if(autoplay) player.play() }
+    Box(modifier) {
+        AndroidView(factory = { PlayerView(it).apply { this.player = player } }, update = { it.player = player }, modifier = Modifier.fillMaxSize())
+        if (error.isNotEmpty()) Text(error, color = androidx.compose.ui.graphics.Color.White, modifier=Modifier.align(androidx.compose.ui.Alignment.Center))
     }
 }
