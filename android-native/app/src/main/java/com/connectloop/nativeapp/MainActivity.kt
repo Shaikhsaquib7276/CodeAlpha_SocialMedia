@@ -185,7 +185,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             try { block() } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (e is ApiException && e.status == 401 && user != null) {
-                    CallRuntime.endForLogout(); api.clearSession(); cachedContent = false; user = null; rows = emptyList(); thread = null; draft = ""; password = ""; mode = "Login"
+                    MeshRuntime.stop(context); MeshStore(context).setGateway(false); CallRuntime.endForLogout(); api.clearSession(); cachedContent = false; user = null; rows = emptyList(); thread = null; draft = ""; password = ""; mode = "Login"
                 }
                 error = e.message ?: "Connection failed. Try again."
             }
@@ -384,6 +384,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                 LoopTheme(true) {
                 Column(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF08141D)).verticalScroll(rememberScrollState()), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReferenceLoginHero()
+                TextButton(onClick={context.startActivity(android.content.Intent(context,MeshActivity::class.java))}){Text("LoopMesh · Offline chat")}
                 Text(when (mode) { "Login" -> "Welcome Back 👋"; "Register" -> "Create Account"; "Forgot" -> "Recover your account"; else -> "Choose a new password" }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color=Color.White,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                 Text(if(mode=="Login") "Rejoin your circle, share moments, and stay connected on ConnectLoop." else "Your circle. Your moments. Your ConnectLoop.", color=Color(0xFFB7C6D2),textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.padding(horizontal=10.dp),fontSize=14.sp)
                 Spacer(Modifier.height(8.dp))
@@ -514,6 +515,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                 } else if(tab=="Settings" && thread==null) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)){
                         Text("Account & preferences",style=MaterialTheme.typography.titleLarge)
+                        OutlinedButton(onClick={context.startActivity(android.content.Intent(context,MeshActivity::class.java))}){Text("LoopMesh · Offline chat")}
                     Text("Notifications", fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) { Text("Device push notifications", Modifier.weight(1f)); Switch(pushEnabled, { enabled ->
                         if (!enabled) { pushEnabled = false; pushPrefs.edit().putBoolean("enabled", false).apply(); run { PushSupport.unregister(context, api); pushStatus = "Push disabled." } }
@@ -528,7 +530,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("System", "Light", "Dark").forEach { choice -> FilterChip(selected = appearance == choice, onClick = { onAppearance(choice) }, label = { Text(choice) }) }
                     }
-                    Button(enabled = !busy, onClick = { run { CallRuntime.endForLogout(); api.request("/auth/logout", "POST"); api.clearSession(); cachedContent = false; (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancelAll(); user = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
+                    Button(enabled = !busy, onClick = { run { MeshRuntime.stop(context); MeshStore(context).setGateway(false); CallRuntime.endForLogout(); api.request("/auth/logout", "POST"); api.clearSession(); cachedContent = false; (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancelAll(); user = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
 
                     }
                 } else if(tab=="Calls" && thread==null) {

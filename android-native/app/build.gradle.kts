@@ -11,8 +11,8 @@ android {
         applicationId = "com.connectloop.nativeapp"
         minSdk = 24
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.12.1"
+        versionCode = 22
+        versionName = "0.13.0-mesh-alpha"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -22,6 +22,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation("com.google.android.gms:play-services-nearby:19.3.0")
     implementation("io.github.webrtc-sdk:android:150.7871.10")
     implementation("com.google.firebase:firebase-messaging:24.1.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")

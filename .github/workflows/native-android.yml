@@ -1,7 +1,7 @@
 name: Native Android APK
 on:
   push:
-    branches: [feat/native-android-app, feat/native-ui-redesign]
+    branches: [feat/native-android-app, feat/native-ui-redesign, feat/loopmesh-hybrid]
     paths: ['android-native/**', '.github/workflows/native-android.yml']
   workflow_dispatch:
 permissions:
@@ -29,7 +29,7 @@ jobs:
         run: |
           if [ -n "$FIREBASE_ANDROID_CONFIG" ]; then printf "%s" "$FIREBASE_ANDROID_CONFIG" > android-native/app/google-services.json; fi
       - name: Validate Android Firebase configuration
-        if: github.ref_name == 'feat/native-ui-redesign'
+        if: github.ref_name == 'feat/native-ui-redesign' || github.ref_name == 'feat/loopmesh-hybrid'
         run: |
           python3 - <<'PY'
           import json
