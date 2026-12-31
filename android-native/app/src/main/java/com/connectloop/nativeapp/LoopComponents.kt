@@ -42,7 +42,7 @@ import org.json.JSONObject
 @Composable fun PersonAvatar(api:Api,person:JSONObject?,size:Int){
     val name=person?.optString("displayName").orEmpty()
     val id=person?.optString("id").orEmpty()
-    val path=if(id.isNotBlank() && person?.optBoolean("hasAvatar")==true) "/users/$id/profile-media/avatar?v="+person.optString("photoVersion") else null
+    val path=if(id.isNotBlank() && person?.optBoolean("hasAvatar")==true) "/users/$id/profile-media/avatar?v="+java.net.URLEncoder.encode(person.optString("photoVersion"),"UTF-8") else null
     val bitmap=rememberLoopBitmap(api,path)
     Box(Modifier.size(size.dp).background(LoopGradient,CircleShape).padding(2.dp).background(MaterialTheme.colorScheme.background,CircleShape).padding(2.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
         if(bitmap!=null)Image(bitmap.asImageBitmap(),name,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)

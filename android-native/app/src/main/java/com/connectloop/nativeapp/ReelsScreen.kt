@@ -1,5 +1,4 @@
 package com.connectloop.nativeapp
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.VerticalPager
@@ -13,37 +12,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
-
 @Composable
-fun ReelsScreen(api:Api,items:List<JSONObject>,foreground:Boolean,modifier:Modifier,busy:Boolean,onLike:(JSONObject)->Unit,onComment:(JSONObject)->Unit,onSave:(JSONObject)->Unit) {
-    if(items.isEmpty()) { Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center) { LoopEmpty(if(busy) "Loading reels…" else "No reels yet",busy) }; return }
-    val pager=rememberPagerState(pageCount={ items.size })
-    VerticalPager(state=pager,modifier=modifier.fillMaxWidth(),key={items[it].getString("id")}) { page ->
-        val post=items[page]
-        val id=post.getString("id")
-        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Color(0xFF10171B))) {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                    if(pager.settledPage == page) key(id) { NativeVideo(api,id,foreground,Modifier.fillMaxSize(),autoplay=true) }
-                    else Icon(Icons.Default.PlayCircleOutline,"Video",tint=Color.White,modifier=Modifier.size(50.dp))
-                }
-                Column(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=8.dp)) {
-                    Text("@" + post.optJSONObject("author")?.optString("username").orEmpty(),color=Color.White,fontWeight=FontWeight.Bold)
-                    Text(post.optString("text"),color=Color(0xFFD5E1E0),maxLines=2,overflow=TextOverflow.Ellipsis)
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        IconButton(enabled=!busy,onClick={onLike(post)}) { Icon(if(post.optBoolean("liked")) Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Like",tint=if(post.optBoolean("liked")) Color(0xFFF05278) else Color.White) }
-                        Text(post.optInt("likes").toString(),color=Color.White)
-                        IconButton(enabled=!busy,onClick={onComment(post)}) { Icon(Icons.Default.ChatBubbleOutline,"Comments",tint=Color.White) }
-                        Text(post.optInt("comments").toString(),color=Color.White)
-                        Spacer(Modifier.weight(1f))
-                        IconButton(enabled=!busy,onClick={onSave(post)}) { Icon(if(post.optBoolean("saved")) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,"Save",tint=Color.White) }
-                    }
-                }
+fun ReelsScreen(api:Api,items:List<JSONObject>,foreground:Boolean,modifier:Modifier,busy:Boolean,onLike:(JSONObject)->Unit,onComment:(JSONObject)->Unit,onSave:(JSONObject)->Unit){
+    if(items.isEmpty()){Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center){LoopEmpty(if(busy)"Loading reels…" else "No reels yet",busy)};return}
+    val pager=rememberPagerState(pageCount={items.size})
+    val context=LocalContext.current
+    VerticalPager(state=pager,modifier=modifier.fillMaxWidth(),key={items[it].getString("id")}){page->
+        val post=items[page];val id=post.getString("id")
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(17.dp)).background(Color.Black)){
+            if(pager.settledPage==page)key(id){NativeVideo(api,id,foreground,Modifier.fillMaxSize(),autoplay=true)}
+            else RemoteImage(api,"/posts/$id/video/poster",Modifier.fillMaxSize(),ContentScale.Crop)
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(200.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=0.82f)))))
+            Column(Modifier.align(Alignment.BottomEnd).padding(end=5.dp,bottom=30.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
+                ReelAction(if(post.optBoolean("liked"))Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Like",post.optInt("likes").toString(),if(post.optBoolean("liked"))Color(0xFF35E6C6)else Color.White,!busy){onLike(post)}
+                ReelAction(Icons.Default.ChatBubbleOutline,"Comments",post.optInt("comments").toString(),Color.White,!busy){onComment(post)}
+                ReelAction(Icons.Default.Share,"Share","",Color.White,true){shareText(context,"ConnectLoop · https://connectloop.onrender.com")}
+                ReelAction(if(post.optBoolean("saved"))Icons.Default.Bookmark else Icons.Default.BookmarkBorder,"Save","",Color.White,!busy){onSave(post)}
+            }
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=12.dp,end=68.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){PersonAvatar(api,post.optJSONObject("author"),42);Column{Text(post.optJSONObject("author")?.optString("displayName").orEmpty(),color=Color.White,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis);Text("@"+post.optJSONObject("author")?.optString("username").orEmpty(),color=Color.White.copy(alpha=0.8f),style=MaterialTheme.typography.labelSmall)}}
+                Text(post.optString("text"),color=Color.White,maxLines=3,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium)
+                Text("Swipe up for next reel",color=Color.White.copy(alpha=0.7f),style=MaterialTheme.typography.labelSmall)
             }
         }
     }
 }
+@Composable private fun ReelAction(icon:ImageVector,label:String,count:String,tint:Color,enabled:Boolean,onClick:()->Unit){Column(horizontalAlignment=Alignment.CenterHorizontally){IconButton(enabled=enabled,onClick=onClick){Icon(icon,label,tint=tint,modifier=Modifier.size(28.dp))};if(count.isNotEmpty())Text(count,color=Color.White,style=MaterialTheme.typography.labelMedium)}}

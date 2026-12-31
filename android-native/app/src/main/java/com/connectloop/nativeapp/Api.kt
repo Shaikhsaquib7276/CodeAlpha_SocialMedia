@@ -65,7 +65,7 @@ class Api(context: Context) {
         }
     }
     suspend fun image(path: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
-        require(path.startsWith("/posts/") || path.startsWith("/conversations/"))
+        require(path.startsWith("/posts/") || path.startsWith("/conversations/") || Regex("^/users/[a-fA-F0-9]{24}/profile-media/(avatar|cover)(\\?v=[A-Za-z0-9_.:%+\\-]*)?$").matches(path) || Regex("^/stories/[a-fA-F0-9]{24}/media$").matches(path))
         client.newCall(Request.Builder().url("https://connectloop.onrender.com/api/v1" + path).build()).execute().use { response ->
             if (!response.isSuccessful) return@use null
             val body = response.body ?: return@use null

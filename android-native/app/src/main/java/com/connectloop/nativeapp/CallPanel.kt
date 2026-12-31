@@ -175,7 +175,7 @@ fun CallPanel(api: Api, threadId: String?, foreground: Boolean, enabled: Boolean
                 Text(callerName.ifBlank { "ConnectLoop contact" },color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
                 Text(if(call.optString("status")=="ringing") "Ringing…" else p?.connection ?: "Connecting…",color=Color(0xFFB9D6D0))
                 Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                    if(p != null && call.optString("kind")=="video") key(p) { AndroidView(factory={ p.remoteView },modifier=Modifier.fillMaxSize()) }
+                    if(p != null && call.optString("kind")=="video") key(p) { AndroidView(factory={p.remoteView},modifier=Modifier.fillMaxSize()); if(!cameraOff)AndroidView(factory={p.localView},modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).size(width=100.dp,height=138.dp)); IconButton(onClick={p.switchCamera()},modifier=Modifier.align(Alignment.BottomEnd)){Icon(Icons.Default.Cameraswitch,"Switch camera",tint=Color.White)} }
                     else LoopBrand(104)
                 }
                 if(p != null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
@@ -193,7 +193,7 @@ fun CallPanel(api: Api, threadId: String?, foreground: Boolean, enabled: Boolean
     }
 }
 @Composable private fun CallCanvas(content: @Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10272D),Color(0xFF122020),Color(0xFF10171B)))).safeDrawingPadding().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0B2534),Color(0xFF08141D),Color(0xFF242039)))).safeDrawingPadding().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
 }
 @Composable private fun CallControl(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,color:Color,enabled:Boolean=true,onClick:()->Unit) {
     Column(horizontalAlignment=Alignment.CenterHorizontally) {

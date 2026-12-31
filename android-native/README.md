@@ -40,3 +40,6 @@ Teal/indigo design system, system sans typography, animated auth hero, native ic
 
 ## v0.9.1 design pass
 Full-window foreground call dialogs, call icon controls, remote video rendering, vertical reels pager (muted autoplay with player controls), group message bubbles, and custom launcher icon. Uses built-in Android sans-serif, not downloaded fonts. Profile banner is decorative and loaded post count is not a total; actual avatar/cover upload and detailed profile interactions remain outside this pass. UI build and device testing pending.
+
+## v0.10.1 approved visual reference implementation
+Native UI follows the approved dark midnight/teal/indigo mockups, uses actual server data and retains light mode. New story create/view/highlight, real avatar and cover updates, Explore people and posts, carousel media, compact chat navigation, call history, separate settings and composer, custom nav, immersive reels with loading/retry, mute and play controls, and real local call preview/camera switching. No fake verified badges, fabricated counts, call encryption guarantee, song metadata, voice/document controls or video effects. Profile count is loaded items, not a total. Google/Firebase remain optional and not configured here. Build and physical two-device tests required.

@@ -12,6 +12,7 @@ import kotlin.coroutines.resumeWithException
 internal class NativePeer(private val context: Context, private val video: Boolean, servers: JSONArray) {
     private val egl = EglBase.create()
     val remoteView = SurfaceViewRenderer(context)
+    val localView = SurfaceViewRenderer(context)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val oldMode = audioManager.mode
     private val oldSpeaker = audioManager.isSpeakerphoneOn
@@ -33,6 +34,7 @@ internal class NativePeer(private val context: Context, private val video: Boole
         try {
             PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext).createInitializationOptions())
             remoteView.init(egl.eglBaseContext, null)
+            if(video){localView.init(egl.eglBaseContext,null);localView.setMirror(true);localView.setZOrderMediaOverlay(true)}
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager.isSpeakerphoneOn = video
             val f = PeerConnectionFactory.builder()
@@ -74,7 +76,7 @@ internal class NativePeer(private val context: Context, private val video: Boole
                 videoSource = source
                 capture.initialize(helper, context.applicationContext, source.capturerObserver)
                 capture.startCapture(640, 480, 24)
-                videoTrack = f.createVideoTrack("loop_video", source).also { peer.addTrack(it, listOf("loop")) }
+                videoTrack = f.createVideoTrack("loop_video", source).also { it.addSink(localView); peer.addTrack(it, listOf("loop")) }
             }
         } catch (e: Throwable) {
             close()
@@ -87,6 +89,7 @@ internal class NativePeer(private val context: Context, private val video: Boole
         remoteTrack = track
         track.addSink(remoteView)
     }
+    fun switchCamera(){capturer?.switchCamera(null)}
     fun mute(muted: Boolean) { audioTrack?.setEnabled(!muted) }
     fun cameraOff(off: Boolean) { videoTrack?.setEnabled(!off); if (off) capturer?.stopCapture() else capturer?.startCapture(640,480,24) }
     fun speaker(enabled: Boolean) { audioManager.isSpeakerphoneOn = enabled }
@@ -122,15 +125,15 @@ internal class NativePeer(private val context: Context, private val video: Boole
             if (value.startsWith("candidate:") && key !in remoteIds && pc?.addIceCandidate(IceCandidate(mid, index, value)) == true) remoteIds.add(key)
         }
     }
-    @Synchronized fun close() {
-        if (closed) return
-        closed = true
+    fun close() {
+        synchronized(this){if(closed)return;closed=true}
         runCatching { capturer?.stopCapture() }; runCatching { capturer?.dispose() }
         runCatching { remoteTrack?.removeSink(remoteView) }
+        runCatching { videoTrack?.removeSink(localView) }
         runCatching { pc?.close() }; runCatching { pc?.dispose() }
         runCatching { videoTrack?.dispose() }; runCatching { audioTrack?.dispose() }
         runCatching { videoSource?.dispose() }; runCatching { audioSource?.dispose() }
-        runCatching { helper?.dispose() }; runCatching { remoteView.release() }
+        runCatching { helper?.dispose() }; runCatching { remoteView.release() }; if(video)runCatching { localView.release() }
         runCatching { factory?.dispose() }; runCatching { egl.release() }
         runCatching { audioManager.mode = oldMode; audioManager.isSpeakerphoneOn = oldSpeaker }
     }

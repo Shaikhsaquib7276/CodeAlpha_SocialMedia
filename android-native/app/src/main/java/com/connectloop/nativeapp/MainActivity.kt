@@ -366,7 +366,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
         Column(Modifier.fillMaxSize().background(loopBackdrop()).safeDrawingPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             if (cachedContent && user != null) Text("Offline snapshot — text messages can be saved for manual retry.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             AnimatedVisibility(error.isNotEmpty()) { Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) { Text(error, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer) } }
             if (info.isNotEmpty()) Text(info)
@@ -471,7 +471,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                         val self=user!!
                         Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(18.dp)).background(LoopGradient)) {
-                            if(self.optBoolean("hasCover")) RemoteImage(api,"/users/"+self.getString("id")+"/profile-media/cover?v="+self.optString("photoVersion"),Modifier.fillMaxSize(),ContentScale.Crop)
+                            if(self.optBoolean("hasCover")) RemoteImage(api,"/users/"+self.getString("id")+"/profile-media/cover?v="+java.net.URLEncoder.encode(self.optString("photoVersion"),"UTF-8"),Modifier.fillMaxSize(),ContentScale.Crop)
                             IconButton(enabled=!busy,onClick={photoSlot="cover";profilePicker.launch("image/*")},modifier=Modifier.align(Alignment.TopEnd)){Icon(Icons.Default.PhotoCamera,"Change cover",tint=Color.White)}
                         }
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -587,7 +587,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.4f))
                             } else {
-                                Card(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Card(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp), border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.65f))) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     when (tab) {
                                         "Feed" -> {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { PersonAvatar(api,item.optJSONObject("author"),42); Column { Text(item.optJSONObject("author")?.optString("displayName").orEmpty(), fontWeight = FontWeight.Bold); Text("@" + item.optJSONObject("author")?.optString("username").orEmpty(), style = MaterialTheme.typography.labelSmall) } }
@@ -598,7 +598,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                                 Text(item.optInt("likes").toString(),style = MaterialTheme.typography.labelLarge)
                                                 IconButton(enabled = !busy,onClick = { run { comments = api.request("/posts/" + item.getString("id") + "/comments").items(); commentText = ""; commentPost = item } }) { Icon(Icons.Default.ChatBubbleOutline,"Comments") }
                                                 Text(item.optInt("comments").toString(),style = MaterialTheme.typography.labelLarge)
-                                                IconButton(onClick={shareText(context,item.optString("text")+"\nhttps://connectloop.onrender.com")}){Icon(Icons.Default.Share,"Share post")}
+                                                IconButton(onClick={shareText(context,"See ConnectLoop · https://connectloop.onrender.com")}){Icon(Icons.Default.Share,"Share post")}
                                                 Spacer(Modifier.weight(1f))
                                                 IconButton(enabled = !busy,onClick = { run { api.request("/posts/" + item.getString("id") + "/bookmarks", if(item.optBoolean("saved")) "DELETE" else "PUT"); load() } }) { Icon(if(item.optBoolean("saved")) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,"Save") }
                                             }
