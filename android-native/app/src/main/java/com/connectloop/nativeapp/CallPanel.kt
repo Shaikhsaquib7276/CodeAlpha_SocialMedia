@@ -6,6 +6,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -92,7 +96,7 @@ fun CallPanel(api: Api, owner: String, threadId: String?, foreground: Boolean, e
             CallCanvas {
                 Text("Incoming " + invite.optString("kind") + " call",color=Color(0xFF9EE6D0),style=MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.weight(1f))
-                LoopBrand(96)
+                PersonAvatar(api,invite.optJSONObject("caller"),112)
                 Text(invite.optJSONObject("caller")?.optString("displayName") ?: "ConnectLoop contact",color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
@@ -107,22 +111,24 @@ fun CallPanel(api: Api, owner: String, threadId: String?, foreground: Boolean, e
         val p = peer
         Dialog(onDismissRequest={},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=false,dismissOnClickOutside=false)) {
             CallCanvas {
-                Text("CONNECTLOOP • " + call.optString("kind").uppercase(),color=Color(0xFF9EE6D0),style=MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.height(10.dp))
-                Text(callerName.ifBlank { "ConnectLoop contact" },color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                Text(snapshot.connection.ifBlank { "Connecting…" },color=Color(0xFFB9D6D0))
-                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                    if(p != null && call.optString("kind")=="video") key(p) { AndroidView(factory={ (p.remoteView.parent as? android.view.ViewGroup)?.removeView(p.remoteView);p.remoteView },modifier=Modifier.fillMaxSize()); if(!cameraOff)AndroidView(factory={ (p.localView.parent as? android.view.ViewGroup)?.removeView(p.localView);p.localView },modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).size(width=100.dp,height=138.dp)); IconButton(onClick={CallRuntime.switchCamera()},modifier=Modifier.align(Alignment.BottomEnd)){Icon(Icons.Default.Cameraswitch,"Switch camera",tint=Color.White)} }
-                    else LoopBrand(104)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){LoopBrand(32);Spacer(Modifier.width(8.dp));Text("ConnectLoop",color=Color.White,fontWeight=FontWeight.ExtraBold,fontSize=22.sp)}
+                Text(callerName.ifBlank{"ConnectLoop contact"},color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                var seconds by remember(call.optString("id")){mutableIntStateOf(0)}
+                LaunchedEffect(call.optString("id"),snapshot.connection){if(snapshot.connection=="Connected")while(true){delay(1000);seconds++}}
+                Text((if(call.optString("kind")=="video")"Video call" else "Voice call")+" • "+if(snapshot.connection=="Connected")String.format(java.util.Locale.US,"%02d:%02d",seconds/60,seconds%60)else snapshot.connection,color=Color(0xFF9EE6D0))
+                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF07121B)),contentAlignment=Alignment.Center){
+                    if(p!=null&&call.optString("kind")=="video")key(p){
+                        AndroidView(factory={(p.remoteView.parent as? android.view.ViewGroup)?.removeView(p.remoteView);p.remoteView},modifier=Modifier.fillMaxSize())
+                        if(!snapshot.remoteFrame)Text("Waiting for remote video…",color=Color.White,modifier=Modifier.align(Alignment.Center))
+                        if(!cameraOff)AndroidView(factory={(p.localView.parent as? android.view.ViewGroup)?.removeView(p.localView);p.localView},modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).size(100.dp,138.dp).border(2.dp,LoopGradient,RoundedCornerShape(14.dp)))
+                        IconButton(onClick={CallRuntime.switchCamera()},modifier=Modifier.align(Alignment.BottomEnd)){Icon(Icons.Default.Cameraswitch,"Switch camera",tint=Color.White)}
+                    }else LoopBrand(110)
                 }
-                if(p != null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-                    CallControl(if(muted) "Unmute" else "Mute",if(muted) Icons.Default.MicOff else Icons.Default.Mic,if(muted) Color(0xFF6256CE) else Color(0xFF314A50)) { CallRuntime.toggleMute() }
-                    CallControl(if(speaker) "Earpiece" else "Speaker",Icons.Default.VolumeUp,if(speaker) Color(0xFF6256CE) else Color(0xFF314A50)) { CallRuntime.toggleSpeaker() }
-                    if(call.optString("kind")=="video") CallControl(if(cameraOff) "Camera on" else "Camera off",if(cameraOff) Icons.Default.VideocamOff else Icons.Default.Videocam,Color(0xFF314A50)) { CallRuntime.toggleCamera() }
-                }
-                Spacer(Modifier.height(16.dp))
-                CallControl("End call",Icons.Default.CallEnd,Color(0xFFDD4962)) {
-                    CallRuntime.hangUp()
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
+                    CallControl(if(muted)"Unmute" else "Mute",if(muted)Icons.Default.MicOff else Icons.Default.Mic,Color(0xFF213C4B),p!=null){CallRuntime.toggleMute()}
+                    if(call.optString("kind")=="video")CallControl("Video",if(cameraOff)Icons.Default.VideocamOff else Icons.Default.Videocam,Color(0xFF087F69),p!=null){CallRuntime.toggleCamera()}
+                    CallControl("End call",Icons.Default.CallEnd,Color(0xFFE44259)){CallRuntime.hangUp()}
+                    CallControl("Speaker",Icons.Default.VolumeUp,if(speaker)Color(0xFF087F69)else Color(0xFF213C4B),p!=null){CallRuntime.toggleSpeaker()}
                 }
             }
         }
@@ -133,7 +139,7 @@ fun CallPanel(api: Api, owner: String, threadId: String?, foreground: Boolean, e
 }
 @Composable private fun CallControl(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,color:Color,enabled:Boolean=true,onClick:()->Unit) {
     Column(horizontalAlignment=Alignment.CenterHorizontally) {
-        FilledIconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(60.dp),shape=CircleShape,colors=IconButtonDefaults.filledIconButtonColors(containerColor=color,contentColor=Color.White)) { Icon(icon,label,modifier=Modifier.size(28.dp)) }
+        FilledIconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(52.dp).border(1.dp,Color(0xFF6B8C9D),CircleShape),shape=CircleShape,colors=IconButtonDefaults.filledIconButtonColors(containerColor=color,contentColor=Color.White)) { Icon(icon,label,modifier=Modifier.size(28.dp)) }
         Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall)
     }
 }

@@ -467,11 +467,12 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     }
                     key(user!!.optString("id")) { CallPanel(api, user!!.getString("id"), thread?.optString("id"), foreground, !cachedContent, thread?.optJSONObject("other")?.optString("displayName").orEmpty()) }
                 }
+                if(thread==null&&!composing&&tab!="Feed"){Text(when(tab){"People"->"Discover creators, content and communities";"Activity"->"Your notifications and updates";"Chats"->"Stay close to your circle";"Profile"->"Your moments, your world";else->""},color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)}
                 if (thread == null && tab == "Chats") {
                     OutlinedTextField(chatSearch,{ chatSearch = it },singleLine = true,placeholder = { Text("Search conversations") },leadingIcon = { Icon(Icons.Default.Search,null) },shape = RoundedCornerShape(28.dp),modifier = Modifier.fillMaxWidth())
                 }
                 if (tab == "Activity" && thread == null) LoopTabs(listOf("All","Likes","Comments","Follows","Mentions"),activityFilter){activityFilter=it}
-                if (tab == "Activity" && thread == null) TextButton(enabled = !busy, onClick = { run { api.request("/notifications/read-all", "PATCH"); load() } }) { Text("Mark all read") }
+                if (tab == "Activity" && thread == null) TextButton(enabled = !busy, onClick = { run { api.request("/notifications/read-all", "PATCH"); load() } }) { Text("✓ Mark all as read") }
                 if(thread==null && tab in listOf("Chats","Groups","Calls")) LoopTabs(listOf("All","Unread","Groups","Calls"),when(tab){"Groups"->"Groups";"Calls"->"Calls";else->if(unreadOnly) "Unread" else "All"}) { selection ->
                     if(!busy){ unreadOnly=selection=="Unread"; tab=when(selection){"Groups"->"Groups";"Calls"->"Calls";else->"Chats"}; rows=emptyList(); run{load()} }
                 }
@@ -522,6 +523,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     }) }
                     if (pushStatus.isNotBlank()) Text(pushStatus, style = MaterialTheme.typography.labelSmall)
                     if (pushEnabled && PushSupport.available(context)) OutlinedButton(enabled = !busy, onClick = { run { pushStatus = "Sending test notification…"; try { PushSupport.test(context, api); pushStatus = "FCM accepted the test. Check your notification shade." } catch (e: CancellationException) { throw e } catch (e: Exception) { pushStatus = e.message ?: "Test notification failed." } } }) { Icon(Icons.Default.Notifications, null); Spacer(Modifier.width(8.dp)); Text("Send test notification") }
+                    if(android.os.Build.VERSION.SDK_INT>=34) OutlinedButton(onClick={context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,android.net.Uri.parse("package:"+context.packageName)))}){Text("Allow fullscreen call alerts")}
                     Text("Appearance", fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("System", "Light", "Dark").forEach { choice -> FilterChip(selected = appearance == choice, onClick = { onAppearance(choice) }, label = { Text(choice) }) }
@@ -544,6 +546,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                 } else if(tab=="People" && thread==null) {
                     LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         item{Text("Discover people",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)}
+                        item { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) { rows.take(12).forEach { person -> Column(Modifier.width(110.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).border(1.dp,MaterialTheme.colorScheme.outlineVariant,RoundedCornerShape(16.dp)).padding(9.dp),horizontalAlignment=Alignment.CenterHorizontally){PersonAvatar(api,person,52);Text(person.optString("displayName"),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,fontWeight=FontWeight.Bold);TextButton(enabled=!busy,onClick={run{val conv=api.request("/conversations","POST",json("userId" to person.getString("id")));thread=json("id" to conv.getString("id"),"other" to person);tab="Chats";rows=emptyList();load()}}){Text("Message",fontSize=11.sp)}} } } }
                         items(rows){person ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                                 PersonAvatar(api,person,44)
@@ -577,6 +580,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                             if (currentThread != null) {
                                 val mine = item.optString("senderId") == user?.optString("id")
                                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                                    if(!mine){PersonAvatar(api,currentThread.optJSONObject("other"),28);Spacer(Modifier.width(5.dp))}
                                     Surface(shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp), color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, border=androidx.compose.foundation.BorderStroke(0.7.dp,if(mine) MaterialTheme.colorScheme.primary.copy(alpha=0.48f) else MaterialTheme.colorScheme.outlineVariant)) { Column(Modifier.widthIn(max = 280.dp).padding(horizontal=10.dp,vertical=6.dp)) {
                                         Text(if (item.optBoolean("deleted")) "Message removed" else item.optString("text").ifBlank { if (item.optBoolean("hasImage")) "[Image]" else "" })
                                         if (item.optBoolean("hasImage") && !item.optBoolean("deleted")) RemoteImage(api, "/conversations/" + currentThread.getString("id") + "/messages/" + item.getString("id") + "/image")
@@ -703,7 +707,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                                 if(photo!=null)Box{LocalPhotoPreview(photo!!,Modifier.fillMaxWidth().height(200.dp));IconButton(onClick={photo=null},modifier=Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha=0.6f),CircleShape)){Icon(Icons.Default.Close,"Remove photo",tint=Color.White)}}
                                 if(video!=null)Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Videocam,null);Text("Video selected",Modifier.weight(1f));IconButton(onClick={video=null}){Icon(Icons.Default.Close,"Remove video")}}
                                 if(editingPost==null)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(enabled=!busy,onClick={picker.launch("image/*")},modifier=Modifier.weight(1f)){Icon(Icons.Default.Image,null);Spacer(Modifier.width(5.dp));Text("Photo")};OutlinedButton(enabled=!busy,onClick={videoPicker.launch("video/*")},modifier=Modifier.weight(1f)){Icon(Icons.Default.Videocam,null);Spacer(Modifier.width(5.dp));Text("Video")}}
-                                Text("Audience",fontWeight=FontWeight.Bold)
+                                Text("Audience • Who can see this post?",fontWeight=FontWeight.Bold)
                                 val audiences=linkedMapOf("Public" to "public","Followers" to "followers","Only me" to "only-me")
                                 LoopTabs(audiences.keys.toList(),audiences.entries.firstOrNull{it.value==visibility}?.key?:"Public"){visibility=audiences.getValue(it)}
                                 GradientAction(if(editingPost!=null)"Save changes" else "Share post",Icons.Default.Send,Modifier.fillMaxWidth(),sendEnabled,submit)
