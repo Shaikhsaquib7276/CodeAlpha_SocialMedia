@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+val releaseStore = providers.environmentVariable("CONNECTLOOP_KEYSTORE").orNull
+val releaseStorePassword = providers.environmentVariable("CONNECTLOOP_STORE_PASSWORD").orNull
+val releaseAlias = providers.environmentVariable("CONNECTLOOP_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("CONNECTLOOP_KEY_PASSWORD").orNull
+val releaseSigningReady = listOf(releaseStore, releaseStorePassword, releaseAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 android {
     namespace = "com.connectloop.nativeapp"
     compileSdk = 36
@@ -13,6 +18,21 @@ android {
         targetSdk = 35
         versionCode = 21
         versionName = "0.12.1"
+    }
+    signingConfigs {
+        if (releaseSigningReady) {
+            create("production") {
+                storeFile = file(releaseStore!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            if (releaseSigningReady) signingConfig = signingConfigs.getByName("production")
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -39,4 +59,12 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:1.6.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
     implementation("io.socket:socket.io-client:2.1.1") { exclude(group = "org.json", module = "json") }
+}
+
+tasks.configureEach {
+    if (name == "assembleRelease" || name == "bundleRelease" || name == "packageRelease") {
+        doFirst {
+            check(releaseSigningReady) { "Production signing credentials are required for release builds." }
+        }
+    }
 }
