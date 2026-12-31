@@ -22,6 +22,13 @@ object PushSupport {
         val token = FirebaseMessaging.getInstance().token.await()
         api.request("/push/device", "PUT", json("token" to token))
     }
+    suspend fun test(context: Context, api: Api) {
+        check(available(context)) { "Configure Android Firebase first." }
+        check(Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) { "Allow notification permission first." }
+        val token = FirebaseMessaging.getInstance().token.await()
+        api.request("/push/device", "PUT", json("token" to token))
+        api.request("/push/test", "POST", json("token" to token))
+    }
     suspend fun unregister(context: Context, api: Api) {
         if (available(context)) {
             try { val token = FirebaseMessaging.getInstance().token.await(); api.request("/push/device", "DELETE", json("token" to token)) }
@@ -46,7 +53,7 @@ class LoopMessagingService : FirebaseMessagingService() {
         val pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channel) else Notification.Builder(this)
         manager.notify((message.data["tag"] ?: kind).hashCode(), builder.setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle("ConnectLoop")
-            .setContentText(if (kind == "message" || kind == "group") "New message" else "New activity")
+            .setContentText(when(kind) { "test" -> "Test notification received"; "message", "group" -> "New message"; "audio", "video" -> "Incoming call"; else -> "New activity" })
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(pending).setNumber(message.data["unread"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0).build())
     }
 }

@@ -28,6 +28,17 @@ jobs:
           FIREBASE_ANDROID_CONFIG: ${{ secrets.FIREBASE_ANDROID_CONFIG }}
         run: |
           if [ -n "$FIREBASE_ANDROID_CONFIG" ]; then printf "%s" "$FIREBASE_ANDROID_CONFIG" > android-native/app/google-services.json; fi
+      - name: Validate Android Firebase configuration
+        if: github.ref_name == 'feat/native-ui-redesign'
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android-native/app/google-services.json").read_text())
+          assert config["project_info"]["project_id"] == "connectloop-7de62", "Incorrect Firebase project"
+          assert any(c["client_info"]["android_client_info"]["package_name"] == "com.connectloop.nativeapp" for c in config["client"]), "Incorrect Android package"
+          print("Firebase project and Android package verified.")
+          PY
       - name: Compile and lint native app
         working-directory: android-native
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug

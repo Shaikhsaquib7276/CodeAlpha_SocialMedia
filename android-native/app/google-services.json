@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "746084247228",
+    "project_id": "connectloop-7de62",
+    "storage_bucket": "connectloop-7de62.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:746084247228:android:d57c0fa34fca14f7ce12b9",
+        "android_client_info": {
+          "package_name": "com.connectloop.nativeapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "746084247228-gugp5mboorbk6o49badl1j7purtun8qi.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBw4CRniYl60fpXqydsuJNflwVliAAttxQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "746084247228-gugp5mboorbk6o49badl1j7purtun8qi.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

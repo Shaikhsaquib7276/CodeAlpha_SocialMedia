@@ -3,4 +3,9 @@
 local.properties
 **/build/
 
-app/google-services.json
+# Firebase Android client configuration is public app metadata.
+# Never commit server service-account credentials.
+*service-account*.json
+*firebase-adminsdk*.json
+*.jks
+*.keystore

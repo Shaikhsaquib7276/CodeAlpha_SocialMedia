@@ -513,6 +513,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                         else { pushEnabled = true; pushPrefs.edit().putBoolean("enabled", true).apply() }
                     }) }
                     if (pushStatus.isNotBlank()) Text(pushStatus, style = MaterialTheme.typography.labelSmall)
+                    if (pushEnabled && PushSupport.available(context)) OutlinedButton(enabled = !busy, onClick = { run { pushStatus = "Sending test notification…"; try { PushSupport.test(context, api); pushStatus = "FCM accepted the test. Check your notification shade." } catch (e: CancellationException) { throw e } catch (e: Exception) { pushStatus = e.message ?: "Test notification failed." } } }) { Icon(Icons.Default.Notifications, null); Spacer(Modifier.width(8.dp)); Text("Send test notification") }
                     Text("Appearance", fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("System", "Light", "Dark").forEach { choice -> FilterChip(selected = appearance == choice, onClick = { onAppearance(choice) }, label = { Text(choice) }) }
