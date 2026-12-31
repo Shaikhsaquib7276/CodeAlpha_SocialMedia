@@ -2,6 +2,15 @@ package com.connectloop.nativeapp
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +44,8 @@ fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifi
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val messageList=rememberLazyListState()
+    LaunchedEffect(group?.optString("id"),messages.size){if(group!=null && messages.isNotEmpty())messageList.scrollToItem(messages.lastIndex)}
     suspend fun refresh() {
         val current = group
         if (current == null) groups = api.request("/groups").items()
@@ -57,16 +68,10 @@ fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifi
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         if (group == null) {
-            Button(enabled = !busy, modifier=Modifier.fillMaxWidth().height(48.dp), shape=RoundedCornerShape(16.dp), onClick = { action { eligible = api.request("/groups/eligible").items(); selected = emptySet(); name = ""; creating = true } }) { Text("+ New group") }
+            GradientAction("New group",Icons.Default.GroupAdd,Modifier.fillMaxWidth(),!busy){action{eligible=api.request("/groups/eligible").items();selected=emptySet();name="";creating=true}}
             LazyColumn(Modifier.weight(1f)) {
                 items(groups) { item ->
-                    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(item.optString("name"), style = MaterialTheme.typography.titleMedium)
-                            Text((item.optJSONArray("members")?.length() ?: 0).toString() + " members")
-                            TextButton(enabled = !busy && item.optBoolean("available"), onClick = { messages = emptyList(); group = item; draft = ""; sendId = UUID.randomUUID().toString() }) { Text("Open group") }
-                        }
-                    }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(enabled=!busy&&item.optBoolean("available")){messages=emptyList();group=item;draft="";sendId=UUID.randomUUID().toString()}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.size(48.dp).background(LoopGradient,CircleShape),contentAlignment=Alignment.Center){Icon(Icons.Default.Group,null,tint=Color.White)};Column(Modifier.weight(1f)){Text(item.optString("name"),fontWeight=FontWeight.Bold);Text((item.optJSONArray("members")?.length()?:0).toString()+" members",style=MaterialTheme.typography.labelSmall)};Icon(Icons.Default.ChevronRight,"Open group")};HorizontalDivider()
                 }
             }
         } else {
@@ -76,7 +81,7 @@ fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifi
                 TextButton(enabled = !busy, onClick = { leaving = true }) { Text("Leave group") }
             }
             TextButton(enabled = !busy, onClick = { group = null; messages = emptyList(); draft = "" }) { Text("All groups") }
-            LazyColumn(Modifier.weight(1f)) { items(messages) { item ->
+            LazyColumn(Modifier.weight(1f),state=messageList) { items(messages) { item ->
                 val mine = item.optString("senderId") == userId
                 Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=3.dp),horizontalArrangement=if(mine) Arrangement.End else Arrangement.Start) { Surface(shape=RoundedCornerShape(16.dp),color=if(mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) { Column(Modifier.widthIn(max=280.dp).padding(12.dp)) {
                     Text(if (item.optString("senderId") == userId) "You" else item.optString("sender"), style = MaterialTheme.typography.labelMedium)
@@ -85,11 +90,13 @@ fun GroupsScreen(api: Api, userId: String, foreground: Boolean, modifier: Modifi
                 } } }
             } }
             TextButton(enabled = !busy && messages.isNotEmpty(), onClick = { action { api.request("/groups/" + group!!.getString("id") + "/read", "PUT", json("messageId" to messages.last().getString("id"))); refresh() } }) { Text("Mark read") }
-            OutlinedTextField(draft, { draft = it; sendId = UUID.randomUUID().toString() }, label = { Text("Message") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
-            Button(enabled = !busy && draft.isNotBlank() && draft.length <= 2000, onClick = { action {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(draft, { draft = it; sendId = UUID.randomUUID().toString() }, placeholder = { Text("Message") }, enabled = !busy, modifier = Modifier.weight(1f),shape=RoundedCornerShape(24.dp),maxLines=4)
+            FilledIconButton(enabled = !busy && draft.isNotBlank() && draft.length <= 2000, onClick = { action {
                 api.request("/groups/" + group!!.getString("id") + "/messages", "POST", json("clientId" to sendId, "text" to draft.trim()))
                 draft = ""; sendId = UUID.randomUUID().toString(); refresh()
-            } }) { Text("Send") }
+            } }) { Icon(Icons.Default.Send,"Send message") }
+            }
         }
     }
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text("Leave group?") }, text = { Text("Owners must transfer ownership first if the server requires it.") }, confirmButton = { TextButton(enabled = !busy, onClick = { action {

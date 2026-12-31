@@ -229,6 +229,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             }
         }
     }
+    LaunchedEffect(user?.optString("id")) { if(user==null){ stories=emptyList();profilePosts=emptyList();profileStats=null;explorePosts=emptyList();callHistory=emptyList();historyContacts=emptyList();viewingStory=null;selectedPost=null;storyPhoto=null;storyText="";storyComposer=false;composing=false;pendingTexts=emptyList();chatSearch="";query="" } }
     LaunchedEffect(profilePhoto) {
         val uri=profilePhoto ?: return@LaunchedEffect
         val slot=photoSlot ?: return@LaunchedEffect
@@ -393,7 +394,8 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                 if (mode != "Reset") OutlinedTextField(email, { email = it }, label = { Text("Email address") }, leadingIcon={Icon(Icons.Default.Email,null)}, shape=RoundedCornerShape(18.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (mode != "Forgot") OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = if(passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon={IconButton(onClick={passwordVisible=!passwordVisible}){Icon(if(passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,"Toggle password visibility")}}, leadingIcon={Icon(Icons.Default.Lock,null)}, singleLine = true, modifier = Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp))
                 if (mode == "Register" || mode == "Reset") OutlinedTextField(confirmPassword, { confirmPassword = it }, label = { Text("Confirm password (12+ characters)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                Button(enabled = !busy && (if (mode == "Reset") resetLink.isNotBlank() else email.isNotBlank()), modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp), onClick = {
+                if(mode=="Login") Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){TextButton(onClick={mode="Forgot";password="";error="";info=""}){Text("Forgot password?")}}
+                GradientAction(when(mode){"Forgot"->"Send recovery email";"Register"->"Create account";"Reset"->"Reset password";else->"Sign in"},Icons.Default.ArrowForward,Modifier.fillMaxWidth(),!busy&&(if(mode=="Reset")resetLink.isNotBlank() else email.isNotBlank()),onClick = {
                     run {
                         if (mode == "Register" || mode == "Reset") {
                             require(password.length >= 12 && password.toByteArray().size <= 72) { "Use at least 12 characters and at most 72 bytes." }
@@ -415,10 +417,11 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                             password = ""; confirmPassword = ""; tab = "Feed"; load()
                         }
                     }
-                }) { Text(when(mode) { "Forgot" -> "Send recovery email"; "Register" -> "Create account"; "Reset" -> "Reset password"; else -> "Sign in" }, fontWeight = FontWeight.Bold) }
-                Row(Modifier.horizontalScroll(rememberScrollState())) { listOf("Login", "Register", "Forgot", "Reset").filter { it != mode }.forEach { target ->
-                    TextButton(enabled = !busy, onClick = { mode = target; password = ""; confirmPassword = ""; resetLink = ""; error = ""; info = "" }) { Text(when(target) { "Register" -> "Create account"; "Forgot" -> "Forgot password?"; "Reset" -> "Use recovery link"; else -> "Sign in" }) }
-                } }
+                })
+                if(mode=="Login") OutlinedButton(enabled=!busy,onClick={mode="Register";password="";error="";info=""},modifier=Modifier.fillMaxWidth().height(48.dp),shape=RoundedCornerShape(20.dp)){Icon(Icons.Default.PersonAdd,null);Spacer(Modifier.width(8.dp));Text("Create account")}
+                else TextButton(enabled=!busy,onClick={mode="Login";password="";confirmPassword="";resetLink="";error="";info=""},modifier=Modifier.fillMaxWidth()){Text("Back to sign in")}
+                if(mode=="Forgot") TextButton(onClick={mode="Reset";error="";info=""},modifier=Modifier.fillMaxWidth()){Text("I have a recovery link")}
+                if(mode=="Login") Text("Google sign-in will be available after configuration.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterHorizontally))
                 }
             } else {
                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
