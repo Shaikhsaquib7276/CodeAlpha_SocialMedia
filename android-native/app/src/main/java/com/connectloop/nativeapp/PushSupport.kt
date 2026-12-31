@@ -45,6 +45,8 @@ class LoopMessagingService : FirebaseMessagingService() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val kind = message.data["kind"] ?: return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if(kind=="audio"||kind=="video"){IncomingAlerts.show(this,kind,message.data["sound"]!="0");return}
+        if(kind=="missed")manager.cancel(IncomingAlerts.ID)
         // Generic notification text avoids exposing messages or account details on shared devices.
         val silent = message.data["sound"] == "0"
         val channel = if (silent) "connectloop_quiet" else "connectloop_updates"
