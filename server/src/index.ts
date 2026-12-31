@@ -10,6 +10,7 @@ import {adminRouter} from "./admin.js";
 import { messageRouter } from "./messages.js";
 import { notificationRouter } from "./notifications.js";
 import {pushRouter,initPush} from "./push.js";
+import {meshRouter,initMesh} from "./mesh.js";
 import type { ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import session from "express-session";
@@ -124,6 +125,7 @@ app.use(
   messageRouter,
   notificationRouter,
   pushRouter,
+  meshRouter,
   phase5,
   phase4,
   social,
@@ -164,6 +166,7 @@ await initPhase4();
 await initPhase5();
 await initCalls();
 await initPush();
+await initMesh();
 const server = createServer(app);
 const io = attachRealtime(server, sessionMiddleware, store);
 server.listen(config.PORT, () =>

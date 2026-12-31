@@ -99,7 +99,7 @@ class MeshService:Service(){
             val stop=PendingIntent.getService(this,602,Intent(this,MeshService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val open=PendingIntent.getActivity(this,603,Intent(this,MeshActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val builder=if(Build.VERSION.SDK_INT>=26)Notification.Builder(this,"loopmesh")else Notification.Builder(this)
-            startForeground(602,builder.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).setContentTitle("LoopMesh relay active").setContentText("Nearby devices may relay encrypted messages").setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"Stop",stop).build()).build())
+            startForeground(602,builder.setSmallIcon(R.drawable.ic_loop).setContentTitle("LoopMesh relay active").setContentText("Nearby devices may relay encrypted messages").setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"Stop",stop).build()).build())
             MeshRuntime.running.value=true;MeshRuntime.service=this;MeshRuntime.status.value="Starting nearby discovery"
             loop=scope.launch{
                 try{
@@ -128,13 +128,8 @@ class MeshService:Service(){
         val contacts=store.contacts().map{it.optString("card")}.toSet()
         // Generate encrypted receipts only for locally addressed, verified contacts.
         val own=rows.filter{it.optString("to")==myRoute&&it.optString("from") in contacts}
-        val acked=mutableSetOf<String>()
-        own.forEach{p->runCatching{val b=MeshCrypto.open(p);if(b.optString("kind")=="ack")acked.add(b.optString("id"))}}
-        val already=rows.filter{it.optString("from")==myCard}.mapNotNull{p->
-            // Receipt IDs are persisted locally, not in relay metadata.
-            p.optString("id").takeIf{it.isNotBlank()}
-        }.toSet()
         val receiptPrefs=getSharedPreferences("loopmesh_receipts",MODE_PRIVATE)
+        receiptPrefs.all.keys.filter{key->rows.none{it.optString("id")==key}}.forEach{receiptPrefs.edit().remove(it).apply()}
         own.forEach{p->
             val id=p.optString("id")
             if(receiptPrefs.getBoolean(id,false))return@forEach
