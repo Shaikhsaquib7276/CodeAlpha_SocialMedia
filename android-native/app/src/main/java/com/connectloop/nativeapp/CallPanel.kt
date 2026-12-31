@@ -31,120 +31,57 @@ import java.util.UUID
 
 private data class CallIntent(val kind: String, val conversationId: String?, val incomingId: String?)
 @Composable
-fun CallPanel(api: Api, threadId: String?, foreground: Boolean, enabled: Boolean, contactName: String = "") {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val clientId = remember { UUID.randomUUID().toString() }
-    var callerName by remember { mutableStateOf("") }
+fun CallPanel(api: Api, owner: String, threadId: String?, foreground: Boolean, enabled: Boolean, contactName: String = "") {
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    val snapshot by CallRuntime.state.collectAsState()
+    val mine=snapshot.owner==owner
+    val active=if(mine)snapshot.call else null
+    val peer=if(mine)snapshot.peer else null
+    val callerName=snapshot.name
+    val muted=snapshot.muted
+    val cameraOff=snapshot.cameraOff
+    val speaker=snapshot.speaker
     var incoming by remember { mutableStateOf<JSONObject?>(null) }
-    var active by remember { mutableStateOf<JSONObject?>(null) }
     var pending by remember { mutableStateOf<CallIntent?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var peer by remember { mutableStateOf<NativePeer?>(null) }
-    var muted by remember { mutableStateOf(false) }
-    var cameraOff by remember { mutableStateOf(false) }
-    var speaker by remember { mutableStateOf(false) }
-    fun action(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true; message = ""
-        scope.launch {
-            try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { message = e.message ?: "Call request failed." }
-            finally { busy = false }
-        }
+    fun action(block:suspend()->Unit){
+        if(busy)return
+        busy=true;message=""
+        scope.launch{try{block()}catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?:"Call request failed."}finally{busy=false}}
     }
-    fun begin(request: CallIntent) {
-        action {
-            callerName = if(request.incomingId != null) incoming?.optJSONObject("caller")?.optString("displayName").orEmpty() else contactName
-            active = if (request.incomingId != null)
-                api.request("/calls/" + request.incomingId + "/accept", "PUT", json("clientId" to clientId))
-            else api.request("/calls", "POST", json("conversationId" to requireNotNull(request.conversationId), "kind" to request.kind, "clientId" to clientId))
-            incoming = null; muted = false; cameraOff = false; speaker = request.kind == "video"
-        }
+    fun begin(request:CallIntent){
+        val name=if(request.incomingId!=null)incoming?.optJSONObject("caller")?.optString("displayName").orEmpty() else contactName
+        CallRuntime.start(context,CallStart(api,owner,request.kind,request.conversationId,request.incomingId,name))
+        incoming=null
     }
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        val request = pending; pending = null
-        if (request != null && granted.values.all { it }) begin(request) else message = "Microphone and camera permissions are required for this call."
+    val permissions=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){_ ->
+        val request=pending;pending=null
+        if(request!=null&&context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED&&(request.kind!="video"||context.checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED))begin(request)
+        else message="Microphone and camera permissions are required."
     }
-    fun ask(request: CallIntent) {
-        val required = if (request.kind == "video") arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA) else arrayOf(Manifest.permission.RECORD_AUDIO)
-        if (required.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) begin(request)
-        else { pending = request; permissions.launch(required) }
+    fun ask(request:CallIntent){
+        val required=if(request.kind=="video")arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.CAMERA)else arrayOf(Manifest.permission.RECORD_AUDIO)
+        if(required.all{context.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED})begin(request)
+        else{pending=request;permissions.launch(required)}
     }
-    LaunchedEffect(foreground, active?.optString("id"), enabled) {
-        if (!foreground || !enabled) return@LaunchedEffect
-        if (active != null) return@LaunchedEffect
-        while (true) {
-            try { incoming = api.request("/calls/incoming").items().firstOrNull() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
-            delay(4000)
-        }
+    LaunchedEffect(foreground,snapshot.starting,active?.optString("id"),enabled){
+        if(!foreground||!enabled||snapshot.starting||active!=null){incoming=null;return@LaunchedEffect}
+        while(true){try{incoming=api.request("/calls/incoming").items().firstOrNull()}catch(e:CancellationException){throw e}catch(_:Exception){};delay(2500)}
     }
-    val id = active?.optString("id")
-    LaunchedEffect(id, foreground) {
-        if (id == null) return@LaunchedEffect
-        if (!foreground) {
-            active = null; peer = null; message = "Call ended when app left the foreground."
-            try { api.request("/calls/$id/end", "PUT", json("clientId" to clientId)) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
-            return@LaunchedEffect
-        }
-        var media: NativePeer? = null
-        var epoch = -1
-        var sent = false
-        var remote = false
-        var failures = 0
-        val outgoing = active?.optString("direction") == "outgoing"
-        val isVideo = active?.optString("kind") == "video"
-        try {
-            while (true) {
-                try {
-                    val state = api.request("/calls/$id/state", "PUT", json("clientId" to clientId))
-                    val status = state.optString("status")
-                    if (status !in listOf("ringing", "accepted")) { message = "Call $status."; active = null; break }
-                    active = state
-                    if (status == "accepted") {
-                        val nextEpoch = state.optInt("epoch")
-                        if (media == null || epoch != nextEpoch) {
-                            media?.close()
-                            peer = null
-                            media = NativePeer(context, isVideo, state.optJSONArray("iceServers") ?: JSONArray())
-                            peer = media; epoch = nextEpoch; sent = false; remote = false
-                        }
-                        val p = requireNotNull(media)
-                        val remoteSdp = state.optString(if (outgoing) "answer" else "offer").takeUnless { it == "null" }.orEmpty()
-                        if (!remote && remoteSdp.isNotBlank()) {
-                            p.setDescription(SessionDescription(if (outgoing) SessionDescription.Type.ANSWER else SessionDescription.Type.OFFER, remoteSdp), false)
-                            remote = true
-                        }
-                        if (!sent && (outgoing || remote)) {
-                            val sdp = p.description(outgoing)
-                            p.setDescription(sdp, true)
-                            api.request("/calls/$id/signal", "PUT", json("clientId" to clientId, "epoch" to epoch, "type" to if (outgoing) "offer" else "answer", "sdp" to sdp.description))
-                            sent = true
-                        }
-                        if (remote) p.remoteCandidates(state.optJSONArray("candidates") ?: JSONArray())
-                        val batch = p.candidateBatch()
-                        if (batch.isNotEmpty()) {
-                            try {
-                                val items = JSONArray()
-                                batch.forEach { c -> items.put(json("candidate" to c.sdp, "sdpMid" to (c.sdpMid ?: ""), "sdpMLineIndex" to c.sdpMLineIndex)) }
-                                api.request("/calls/$id/candidates", "PUT", json("clientId" to clientId, "epoch" to epoch, "candidates" to items))
-                            } catch (e: Exception) { p.restoreCandidates(batch); throw e }
-                        }
-                    }
-                    failures = 0
-                } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                    failures++
-                    if (failures >= 3 || e is ApiException && e.status in listOf(401,403,404)) {
-                        message = "Call failed. Retry from the chat."
-                        try { api.request("/calls/$id/end", "PUT", json("clientId" to clientId)) } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) {}
-                        active = null; break
-                    }
-                }
-                delay(1500)
+    DisposableEffect(incoming?.optString("id"),foreground,active?.optString("id"),snapshot.starting){
+        val ringtone=if(incoming!=null&&foreground&&active==null&&!snapshot.starting)runCatching{
+            android.media.RingtoneManager.getRingtone(context,android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE))?.apply{
+                if(android.os.Build.VERSION.SDK_INT>=28)isLooping=true
+                play()
             }
-        } finally { peer = null; media?.close() }
+        }.getOrNull()else null
+        onDispose{ringtone?.stop()}
     }
-    if (threadId != null && active == null && incoming == null) Row(horizontalArrangement = Arrangement.End) {
+    LaunchedEffect(snapshot.error){if(mine&&snapshot.error.isNotBlank()){message=snapshot.error;CallRuntime.clearError()}}
+    if(snapshot.starting&&mine&&foreground) AlertDialog(onDismissRequest={},title={Text("Connecting…")},text={LinearProgressIndicator(Modifier.fillMaxWidth())},confirmButton={TextButton(onClick={CallRuntime.hangUp()}){Text("Cancel")}})
+    if (threadId != null && active == null && incoming == null && !snapshot.starting) Row(horizontalArrangement = Arrangement.End) {
         IconButton(modifier=Modifier.size(40.dp),enabled = enabled && !busy && foreground,onClick = { ask(CallIntent("audio", threadId, null)) }) { Icon(Icons.Default.Call,"Audio call",tint=MaterialTheme.colorScheme.primary) }
         IconButton(modifier=Modifier.size(40.dp),enabled = enabled && !busy && foreground,onClick = { ask(CallIntent("video", threadId, null)) }) { Icon(Icons.Default.Videocam,"Video call",tint=MaterialTheme.colorScheme.primary) }
     }
@@ -173,20 +110,19 @@ fun CallPanel(api: Api, threadId: String?, foreground: Boolean, enabled: Boolean
                 Text("CONNECTLOOP • " + call.optString("kind").uppercase(),color=Color(0xFF9EE6D0),style=MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(10.dp))
                 Text(callerName.ifBlank { "ConnectLoop contact" },color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                Text(if(call.optString("status")=="ringing") "Ringing…" else p?.connection ?: "Connecting…",color=Color(0xFFB9D6D0))
+                Text(snapshot.connection.ifBlank { "Connecting…" },color=Color(0xFFB9D6D0))
                 Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                    if(p != null && call.optString("kind")=="video") key(p) { AndroidView(factory={p.remoteView},modifier=Modifier.fillMaxSize()); if(!cameraOff)AndroidView(factory={p.localView},modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).size(width=100.dp,height=138.dp)); IconButton(onClick={p.switchCamera()},modifier=Modifier.align(Alignment.BottomEnd)){Icon(Icons.Default.Cameraswitch,"Switch camera",tint=Color.White)} }
+                    if(p != null && call.optString("kind")=="video") key(p) { AndroidView(factory={ (p.remoteView.parent as? android.view.ViewGroup)?.removeView(p.remoteView);p.remoteView },modifier=Modifier.fillMaxSize()); if(!cameraOff)AndroidView(factory={ (p.localView.parent as? android.view.ViewGroup)?.removeView(p.localView);p.localView },modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).size(width=100.dp,height=138.dp)); IconButton(onClick={CallRuntime.switchCamera()},modifier=Modifier.align(Alignment.BottomEnd)){Icon(Icons.Default.Cameraswitch,"Switch camera",tint=Color.White)} }
                     else LoopBrand(104)
                 }
                 if(p != null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-                    CallControl(if(muted) "Unmute" else "Mute",if(muted) Icons.Default.MicOff else Icons.Default.Mic,if(muted) Color(0xFF6256CE) else Color(0xFF314A50)) { muted = !muted; p.mute(muted) }
-                    CallControl(if(speaker) "Earpiece" else "Speaker",Icons.Default.VolumeUp,if(speaker) Color(0xFF6256CE) else Color(0xFF314A50)) { speaker = !speaker; p.speaker(speaker) }
-                    if(call.optString("kind")=="video") CallControl(if(cameraOff) "Camera on" else "Camera off",if(cameraOff) Icons.Default.VideocamOff else Icons.Default.Videocam,Color(0xFF314A50)) { runCatching { p.cameraOff(!cameraOff); cameraOff = !cameraOff } }
+                    CallControl(if(muted) "Unmute" else "Mute",if(muted) Icons.Default.MicOff else Icons.Default.Mic,if(muted) Color(0xFF6256CE) else Color(0xFF314A50)) { CallRuntime.toggleMute() }
+                    CallControl(if(speaker) "Earpiece" else "Speaker",Icons.Default.VolumeUp,if(speaker) Color(0xFF6256CE) else Color(0xFF314A50)) { CallRuntime.toggleSpeaker() }
+                    if(call.optString("kind")=="video") CallControl(if(cameraOff) "Camera on" else "Camera off",if(cameraOff) Icons.Default.VideocamOff else Icons.Default.Videocam,Color(0xFF314A50)) { CallRuntime.toggleCamera() }
                 }
                 Spacer(Modifier.height(16.dp))
                 CallControl("End call",Icons.Default.CallEnd,Color(0xFFDD4962)) {
-                    val callId=call.getString("id"); active=null
-                    scope.launch { try { api.request("/calls/$callId/end","PUT",json("clientId" to clientId)) } catch(e:CancellationException){throw e} catch(_:Exception){ message="Call closed locally." } }
+                    CallRuntime.hangUp()
                 }
             }
         }

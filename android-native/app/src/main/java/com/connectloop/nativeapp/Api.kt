@@ -29,7 +29,8 @@ class Api(context: Context) {
             @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> =
                 cookies.values.filter { it.expiresAt > System.currentTimeMillis() && it.matches(url) }
         }).build()
-    private var csrf = ""
+    @Volatile private var csrf = ""
+    private val callClient = client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
     suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): JSONObject =
         withContext(Dispatchers.IO) {
             require(path.startsWith("/") && !path.startsWith("//"))
@@ -38,7 +39,8 @@ class Api(context: Context) {
             if (method != "GET") b.header("X-CSRF-Token", csrf)
             val payload = if (method == "GET" || (method == "DELETE" && body == null)) null else
                 (body ?: JSONObject()).toString().toRequestBody("application/json".toMediaType())
-            client.newCall(b.method(method, payload).build()).execute().use { response ->
+            val transport = if (path == "/calls" || path.startsWith("/calls/")) callClient else client
+            transport.newCall(b.method(method, payload).build()).execute().use { response ->
                 val raw = response.body?.string().orEmpty()
                 val data = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
                 if (!response.isSuccessful) throw ApiException(response.code, data.optString("error", "Request failed (" + response.code + ")."))

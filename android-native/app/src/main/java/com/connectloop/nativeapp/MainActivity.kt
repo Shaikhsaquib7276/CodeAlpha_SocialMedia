@@ -185,7 +185,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
             try { block() } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (e is ApiException && e.status == 401 && user != null) {
-                    api.clearSession(); cachedContent = false; user = null; rows = emptyList(); thread = null; draft = ""; password = ""; mode = "Login"
+                    CallRuntime.endForLogout(); api.clearSession(); cachedContent = false; user = null; rows = emptyList(); thread = null; draft = ""; password = ""; mode = "Login"
                 }
                 error = e.message ?: "Connection failed. Try again."
             }
@@ -457,7 +457,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                             if(tab!="Settings") IconButton(enabled=!busy,onClick={run{load()}}){Icon(Icons.Default.Refresh,"Refresh")}
                         }
                     }
-                    key(user!!.optString("id")) { CallPanel(api, thread?.optString("id"), foreground, !cachedContent, thread?.optJSONObject("other")?.optString("displayName").orEmpty()) }
+                    key(user!!.optString("id")) { CallPanel(api, user!!.getString("id"), thread?.optString("id"), foreground, !cachedContent, thread?.optJSONObject("other")?.optString("displayName").orEmpty()) }
                 }
                 if (thread == null && tab == "Chats") {
                     OutlinedTextField(chatSearch,{ chatSearch = it },singleLine = true,placeholder = { Text("Search conversations") },leadingIcon = { Icon(Icons.Default.Search,null) },shape = RoundedCornerShape(28.dp),modifier = Modifier.fillMaxWidth())
@@ -518,7 +518,7 @@ fun ConnectLoop(api: Api, appearance: String, onAppearance: (String) -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("System", "Light", "Dark").forEach { choice -> FilterChip(selected = appearance == choice, onClick = { onAppearance(choice) }, label = { Text(choice) }) }
                     }
-                    Button(enabled = !busy, onClick = { run { api.request("/auth/logout", "POST"); api.clearSession(); cachedContent = false; (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancelAll(); user = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
+                    Button(enabled = !busy, onClick = { run { CallRuntime.endForLogout(); api.request("/auth/logout", "POST"); api.clearSession(); cachedContent = false; (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancelAll(); user = null; rows = emptyList(); draft = ""; photo = null; video = null; editingPost = null; email = ""; password = ""; mode = "Login" } }) { Text("Log out") }
 
                     }
                 } else if(tab=="Calls" && thread==null) {

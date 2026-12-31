@@ -10,6 +10,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 internal class NativePeer(private val context: Context, private val video: Boolean, servers: JSONArray) {
+    init { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext).createInitializationOptions()) }
     private val egl = EglBase.create()
     val remoteView = SurfaceViewRenderer(context)
     val localView = SurfaceViewRenderer(context)
@@ -27,13 +28,19 @@ internal class NativePeer(private val context: Context, private val video: Boole
     private var audioTrack: AudioTrack? = null
     private var factory: PeerConnectionFactory? = null
     private var pc: PeerConnection? = null
+    @Volatile var remoteFrame = false
+        private set
     @Volatile var connection = "Connecting"
         private set
     @Volatile private var closed = false
     init {
         try {
-            PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext).createInitializationOptions())
-            remoteView.init(egl.eglBaseContext, null)
+            remoteView.init(egl.eglBaseContext, object : RendererCommon.RendererEvents {
+                override fun onFirstFrameRendered() { remoteFrame = true }
+                override fun onFrameResolutionChanged(width: Int, height: Int, rotation: Int) {}
+            })
+            remoteView.setMirror(false)
+            remoteView.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
             if(video){localView.init(egl.eglBaseContext,null);localView.setMirror(true);localView.setZOrderMediaOverlay(true)}
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager.isSpeakerphoneOn = video
@@ -48,7 +55,7 @@ internal class NativePeer(private val context: Context, private val video: Boole
                 if (urls.any { it.isBlank() }) continue
                 ice += PeerConnection.IceServer.builder(urls).setUsername(s.optString("username")).setPassword(s.optString("credential")).createIceServer()
             }
-            val config = PeerConnection.RTCConfiguration(ice).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
+            val config = PeerConnection.RTCConfiguration(ice).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY }
             val peer = f.createPeerConnection(config, object : PeerConnection.Observer {
                 override fun onSignalingChange(state: PeerConnection.SignalingState) {}
                 override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) { connection = state.name }
@@ -56,7 +63,7 @@ internal class NativePeer(private val context: Context, private val video: Boole
                 override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {}
                 override fun onIceCandidate(candidate: IceCandidate) { if (!closed) queue.add(candidate) }
                 override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
-                override fun onAddStream(stream: MediaStream) {}
+                override fun onAddStream(stream: MediaStream) { stream.videoTracks.firstOrNull()?.let { attach(it) } }
                 override fun onRemoveStream(stream: MediaStream) {}
                 override fun onDataChannel(channel: DataChannel) {}
                 override fun onRenegotiationNeeded() {}
@@ -87,7 +94,12 @@ internal class NativePeer(private val context: Context, private val video: Boole
         if (closed || track !is VideoTrack || track == remoteTrack) return
         remoteTrack?.removeSink(remoteView)
         remoteTrack = track
+        track.setEnabled(true)
         track.addSink(remoteView)
+    }
+    fun ensureRemoteVideo() {
+        if (!video || closed || remoteTrack != null) return
+        pc?.receivers?.firstOrNull { it.track() is VideoTrack }?.track()?.let { attach(it) }
     }
     fun switchCamera(){capturer?.switchCamera(null)}
     fun mute(muted: Boolean) { audioTrack?.setEnabled(!muted) }
@@ -101,7 +113,11 @@ internal class NativePeer(private val context: Context, private val video: Boole
             override fun onSetFailure(error: String) {}
         }
         val peer = requireNotNull(pc)
-        if (offer) peer.createOffer(observer, MediaConstraints()) else peer.createAnswer(observer, MediaConstraints())
+        val constraints = MediaConstraints().apply {
+            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
+            if (video) mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "true"))
+        }
+        if (offer) peer.createOffer(observer, constraints) else peer.createAnswer(observer, constraints)
     }
     suspend fun setDescription(sdp: SessionDescription, local: Boolean): Unit = suspendCancellableCoroutine { continuation ->
         val observer = object : SdpObserver {
@@ -119,7 +135,7 @@ internal class NativePeer(private val context: Context, private val video: Boole
         for (i in 0 until items.length()) {
             val c = items.optJSONObject(i) ?: continue
             val value = c.optString("candidate")
-            val mid = c.optString("sdpMid").takeUnless { it == "null" }.orEmpty()
+            val mid = c.optString("sdpMid").takeUnless { it == "null" || it.isEmpty() }
             val index = c.optInt("sdpMLineIndex", 0)
             val key = "$mid:$index:$value"
             if (value.startsWith("candidate:") && key !in remoteIds && pc?.addIceCandidate(IceCandidate(mid, index, value)) == true) remoteIds.add(key)
@@ -128,7 +144,7 @@ internal class NativePeer(private val context: Context, private val video: Boole
     fun close() {
         synchronized(this){if(closed)return;closed=true}
         runCatching { capturer?.stopCapture() }; runCatching { capturer?.dispose() }
-        runCatching { remoteTrack?.removeSink(remoteView) }
+        runCatching { remoteTrack?.removeSink(remoteView) }; remoteTrack = null
         runCatching { videoTrack?.removeSink(localView) }
         runCatching { pc?.close() }; runCatching { pc?.dispose() }
         runCatching { videoTrack?.dispose() }; runCatching { audioTrack?.dispose() }
