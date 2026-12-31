@@ -144,11 +144,11 @@ fun CallPanel(api: Api, threadId: String?, foreground: Boolean, enabled: Boolean
             }
         } finally { peer = null; media?.close() }
     }
-    if (threadId != null && active == null && incoming == null) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.End) {
-        IconButton(enabled = enabled && !busy && foreground,onClick = { ask(CallIntent("audio", threadId, null)) }) { Icon(Icons.Default.Call,"Audio call",tint=MaterialTheme.colorScheme.primary) }
-        IconButton(enabled = enabled && !busy && foreground,onClick = { ask(CallIntent("video", threadId, null)) }) { Icon(Icons.Default.Videocam,"Video call",tint=MaterialTheme.colorScheme.primary) }
+    if (threadId != null && active == null && incoming == null) Row(horizontalArrangement = Arrangement.End) {
+        IconButton(modifier=Modifier.size(40.dp),enabled = enabled && !busy && foreground,onClick = { ask(CallIntent("audio", threadId, null)) }) { Icon(Icons.Default.Call,"Audio call",tint=MaterialTheme.colorScheme.primary) }
+        IconButton(modifier=Modifier.size(40.dp),enabled = enabled && !busy && foreground,onClick = { ask(CallIntent("video", threadId, null)) }) { Icon(Icons.Default.Videocam,"Video call",tint=MaterialTheme.colorScheme.primary) }
     }
-    if (message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
+    if(message.isNotBlank()) AlertDialog(onDismissRequest={message=""},title={Text("Call status")},text={Text(message)},confirmButton={TextButton(onClick={message=""}){Text("OK")}})
     if (incoming != null && active == null && foreground) {
         val invite = incoming!!
         Dialog(onDismissRequest = {},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=false,dismissOnClickOutside=false)) {
