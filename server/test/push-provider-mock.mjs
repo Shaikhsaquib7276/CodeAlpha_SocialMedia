@@ -37,6 +37,10 @@ globalThis.fetch=async (input,init)=>{
   assert.equal(typeof message.webpush.notification.silent,"boolean");
   assert.match(message.webpush.notification.tag,/^cl-/);
   assert.equal(message.data.tag,message.webpush.notification.tag);
+  const call = ["audio","video"].includes(message.data.kind);
+  assert.deepEqual(message.android,{priority:call?"HIGH":"NORMAL",ttl:call?"30s":"300s"});
+  assert.equal(message.webpush.headers.TTL,call?"30":"300");
+  assert.equal(message.android.notification,undefined);
   assert.match(message.data.unread,/^\d+$/);
   assert.equal(message.webpush.notification.badge,"https://connectloop-ci.onrender.com/api/v1/push/badge.png");
   assert.ok(message.webpush.fcm_options.link.startsWith("https://connectloop-ci.onrender.com/"));
