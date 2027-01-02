@@ -16,7 +16,7 @@ import { visiblePost } from "./social.js";
 import { config } from "./config.js";
 import { MAX_VIDEO_BYTES } from "./video-policy.mjs";
 import { transcodeVideo } from "./video-transcode.mjs";
-import { buildLocalHls, sendHls, removeLocalHls } from "./hls.js";
+import { scheduleLocalHls, sendHls, removeLocalHls } from "./hls.js";
 
 export const videoRouter = Router();
 const uploadLimit = rateLimit({
@@ -71,10 +71,6 @@ async function upload(req: Request, res: Response) {
     if (req.aborted || res.destroyed) return;
     await putMedia("video",key,output);
     await putMedia("poster",key,poster);
-    if(config.HLS_ENABLED==="1"&&config.MEDIA_STORAGE==="local"){
-      // Optional additional renditions; keep MP4 usable if transcoding fails.
-      await buildLocalHls(key,output).catch(()=>console.warn("Optional HLS rendition generation failed"));
-    }
     await VideoAsset.create({
       _id: id,
       ownerId,
@@ -84,6 +80,7 @@ async function upload(req: Request, res: Response) {
       height: result.height,
     });
     stored = true;
+    scheduleLocalHls(key);
     res
       .status(201)
       .json({

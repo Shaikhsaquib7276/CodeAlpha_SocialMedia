@@ -83,11 +83,13 @@ const reactionSchema = new Schema(
 );
 reactionSchema.index({ postId: 1, userId: 1 }, { unique: true });
 reactionSchema.index({ userId: 1 });
+reactionSchema.index({ userId: 1, postId: 1 });
 const bookmarkSchema = new Schema(
   { postId: ref, userId: ref },
   { timestamps: true },
 );
 bookmarkSchema.index({ userId: 1, postId: 1 }, { unique: true });
+userSchema.index({ status: 1, privateAccount: 1, _id: 1 });
 userSchema.index({ resetDigest: 1 }, { sparse: true });
 userSchema.index({ verifyDigest: 1 }, { sparse: true });
 postSchema.index({ hashtags: 1, createdAt: -1, _id: -1 });
@@ -190,6 +192,7 @@ const videoAssetSchema = new Schema(
     size: { type: Number, required: true },
     width: { type: Number, required: true },
     height: { type: Number, required: true },
+    hlsReady: {type:Boolean,default:false},
   },
   { timestamps: true },
 );

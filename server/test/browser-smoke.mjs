@@ -114,7 +114,13 @@ try {
   const asset=await a.api("POST","/videos",clip,201,{"Content-Type":"video/mp4"});
   const post=await a.api("POST","/posts",{text:"Browser video",visibility:"only-me",videoId:asset.id},201);
   const hlsUrl=origin+"/api/v1/posts/"+post.id+"/video/hls";
-  const master=await a.ctx.request.get(hlsUrl);assert.equal(master.status(),200,await master.text());
+  let master;
+  for(let i=0;i<60;i++){
+    master=await a.ctx.request.get(hlsUrl);
+    if(master.status()===200)break;
+    await master.dispose();await new Promise(r=>setTimeout(r,500));
+  }
+  assert.equal(master?.status(),200,"Background HLS should finish for the tiny CI fixture.");
   const masterText=await master.text();assert.ok(masterText.includes("BANDWIDTH=500000")&&masterText.includes("BANDWIDTH=1550000"));
   const variant=await a.ctx.request.get(hlsUrl+"?part=low.m3u8");assert.equal(variant.status(),200);
   assert.match(await variant.text(),/\?part=low-000\.ts/);

@@ -197,15 +197,33 @@ pushRouter.get("/push/unread",wrap(async(req,res)=>{
  const viewer=me(req);
  const blocks=await Block.find({$or:[{blockerId:viewer},{blockedId:viewer}]}).select("blockerId blockedId").lean();
  const blocked=blocks.map(b=>String(b.blockerId)===String(viewer)?b.blockedId:b.blockerId);
- const [direct]=await Conversation.aggregate([
-  {$match:{members:viewer}},
-  {$lookup:{from:User.collection.name,let:{members:"$members"},pipeline:[{$match:{status:"active",_id:{$nin:[viewer,...blocked]},$expr:{$in:["$_id","$$members"]}}},{$project:{_id:1}}],as:"peers"}},
-  {$match:{"peers.0":{$exists:true}}},
-  {$lookup:{from:DirectReceipt.collection.name,let:{chat:"$_id"},pipeline:[{$match:{userId:viewer,$expr:{$eq:["$conversationId","$chat"]}}},{$project:{lastReadId:1,lastSeenId:1}}],as:"receipt"}},
-  {$lookup:{from:Message.collection.name,let:{chat:"$_id",last:{$max:[{$ifNull:[{$arrayElemAt:["$receipt.lastSeenId",0]},new mongoose.Types.ObjectId("000000000000000000000000")]},{$ifNull:[{$arrayElemAt:["$receipt.lastReadId",0]},new mongoose.Types.ObjectId("000000000000000000000000")]}]}},pipeline:[{$match:{senderId:{$ne:viewer},deletedAt:{$exists:false},$expr:{$and:[{$eq:["$conversationId","$chat"]},{$gt:["$_id","$last"]}]}}},{$limit:1},{$project:{_id:1}}],as:"unread"}},
-  {$match:{"unread.0":{$exists:true}}},{$count:"count"}
- ]);
- res.json({directChats:direct?.count??0});
+ // Use the same receipt comparison as chatUnread/inbox, without a correlated
+ // nested aggregation. Bound each page and use the compound message index.
+ const blockedIds=new Set(blocked.map(String));
+ let after:mongoose.Types.ObjectId|undefined,count=0;
+ for(;;){
+   const chats=await Conversation.find({members:viewer,...(after?{_id:{$gt:after}}:{})})
+     .select("members").sort({_id:1}).limit(100).lean();
+   if(!chats.length)break;
+   const peers=chats.flatMap(c=>c.members.filter(m=>String(m)!==String(viewer)&&!blockedIds.has(String(m))));
+   const [active,receipts]=await Promise.all([
+     User.find({_id:{$in:peers},status:"active"}).select("_id").lean(),
+     DirectReceipt.find({conversationId:{$in:chats.map(c=>c._id)},userId:viewer}).select("conversationId lastSeenId lastReadId").lean()
+   ]);
+   const allowed=new Set(active.map(u=>String(u._id)));
+   const byChat=new Map(receipts.map(r=>[String(r.conversationId),r]));
+   const filters=chats.flatMap(c=>{
+     const peer=c.members.find(m=>String(m)!==String(viewer));
+     if(!peer||!allowed.has(String(peer)))return [];
+     const receipt=byChat.get(String(c._id));
+     const seen=[receipt?.lastSeenId,receipt?.lastReadId].filter(Boolean).sort((a,b)=>String(a).localeCompare(String(b))).at(-1);
+     return [{conversationId:c._id,senderId:peer,...(seen?{_id:{$gt:seen}}:{})}];
+   });
+   if(filters.length)count+=(await Message.distinct("conversationId",{deletedAt:{$exists:false},$or:filters})).length;
+   after=chats.at(-1)!._id;
+   if(chats.length<100)break;
+ }
+ res.json({directChats:count});
 }));
 pushRouter.get("/push/preferences",wrap(async(req,res)=>{res.json(await preferences(String(me(req))));}));
 pushRouter.patch("/push/preferences",wrap(async(req,res)=>{

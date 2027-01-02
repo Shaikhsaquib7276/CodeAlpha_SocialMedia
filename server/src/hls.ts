@@ -9,6 +9,7 @@ import {pipeline} from "node:stream/promises";
 import {v2 as cloudinary} from "cloudinary";
 import {config} from "./config.js";
 import {HttpError} from "./http.js";
+import {VideoAsset} from "./models.js";
 const exec=promisify(execFile);
 const directory=(id:string)=>{
   if(!/^[a-f0-9]{24}$/.test(id))throw Error("Invalid video id");
@@ -39,6 +40,26 @@ export async function buildLocalHls(id:string,input:string){
     await writeFile(path.join(work,"master.m3u8"),"#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=500000\n?part=low.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1550000\n?part=high.m3u8\n");
     await rename(work,target);
   }finally{await rm(work,{recursive:true,force:true});}
+}
+// Do not hold the upload request open for two additional transcodes.
+// Single bounded worker; original MP4 remains available even if it fails.
+const jobs:string[]=[];
+let working=false;
+export function scheduleLocalHls(id:string){
+  if(config.HLS_ENABLED!=="1"||config.MEDIA_STORAGE!=="local"||jobs.length>=10||jobs.includes(id))return;
+  jobs.push(id);
+  if(!working){working=true;setImmediate(()=>void drain());}
+}
+async function drain(){
+  try{
+    while(jobs.length){
+      const id=jobs.shift()!;
+      try{
+        await buildLocalHls(id,path.resolve(config.MEDIA_DIR,"videos",id+".mp4"));
+        await VideoAsset.updateOne({_id:id},{$set:{hlsReady:true}});
+      }catch{console.warn("Optional HLS rendition generation failed");}
+    }
+  }finally{working=false;}
 }
 const permittedCloudUrl=(raw:string,base?:string)=>{
   const u=new URL(raw,base);

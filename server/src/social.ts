@@ -38,9 +38,11 @@ export async function graph(viewer: Types.ObjectId) {
 export async function visiblePost(id: Types.ObjectId, viewer: Types.ObjectId) {
   const post = await Post.findById(id).lean();
   if (!post) throw new HttpError(404, "Post unavailable.");
-  const [author, g] = await Promise.all([
-    User.findOne({ _id: post.authorId, status: "active" }).lean(),
-    graph(viewer),
+  // Single-post/media authorization needs only the relationship with this author.
+  const [author, following, blocked] = await Promise.all([
+    User.findOne({ _id: post.authorId, status: "active" }).select("privateAccount").lean(),
+    Follow.exists({followerId:viewer,followingId:post.authorId,status:"accepted"}),
+    Block.exists({$or:[{blockerId:viewer,blockedId:post.authorId},{blockerId:post.authorId,blockedId:viewer}]}),
   ]);
   if (
     !author ||
@@ -49,8 +51,8 @@ export async function visiblePost(id: Types.ObjectId, viewer: Types.ObjectId) {
       author: String(post.authorId),
       visibility: post.visibility,
       privateAccount: author.privateAccount,
-      following: g.following.some((x) => String(x) === String(post.authorId)),
-      blocked: g.blocked.some((x) => String(x) === String(post.authorId)),
+      following: !!following,
+      blocked: !!blocked,
       status: post.status ?? "removed",
     })
   )
@@ -60,7 +62,8 @@ export async function visiblePost(id: Types.ObjectId, viewer: Types.ObjectId) {
 export async function decorate(posts: any[], viewer: Types.ObjectId) {
   if (!posts.length) return [];
   const postIds = posts.map((p) => p._id);
-  const [authors, counts, mine, saved] = await Promise.all([
+  const videoIds=posts.flatMap(p=>p.videoId?[p.videoId]:[]);
+  const [authors, counts, mine, saved, ready] = await Promise.all([
     User.find({
       _id: { $in: posts.map((p) => p.authorId) },
       status: "active",
@@ -68,10 +71,13 @@ export async function decorate(posts: any[], viewer: Types.ObjectId) {
     postCounts(postIds),
     Reaction.find({ userId: viewer, postId: { $in: postIds } }).select("postId").lean(),
     Bookmark.find({ userId: viewer, postId: { $in: postIds } }).select("postId").lean(),
+    config.HLS_ENABLED==="1"&&config.MEDIA_STORAGE==="local"&&videoIds.length
+      ?VideoAsset.find({_id:{$in:videoIds},hlsReady:true}).select("_id").lean():Promise.resolve([]),
   ]);
   const byAuthor = new Map(authors.map(a=>[String(a._id),a]));
   const liked = new Set(mine.map(m=>String(m.postId)));
   const bookmarked = new Set(saved.map(m=>String(m.postId)));
+  const hlsReady=new Set(ready.map(v=>String(v._id)));
   return posts.flatMap((p) => {
     const author = byAuthor.get(String(p.authorId));
     return author
@@ -82,7 +88,8 @@ export async function decorate(posts: any[], viewer: Types.ObjectId) {
             text: p.text,
             mediaIds: (p.mediaIds ?? []).map(String),
             hasVideo: !!p.videoId,
-            hasHls: !!p.videoId && config.HLS_ENABLED === "1",
+            hasHls: !!p.videoId && config.HLS_ENABLED === "1" &&
+              (config.MEDIA_STORAGE==="cloudinary"||hlsReady.has(String(p.videoId))),
             hashtags: p.hashtags ?? [],
             visibility: p.visibility,
             createdAt: p.createdAt,

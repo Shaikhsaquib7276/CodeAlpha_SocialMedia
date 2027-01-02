@@ -35,6 +35,7 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: TypeScript and Vite build
+        id: build
         run: npm run build
       - name: Web network policy tests
         run: node --import tsx --test client/test/network-policy.test.mjs
@@ -54,8 +55,21 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4000/api/health
           node server/test/api-smoke.mjs
+      - name: Authenticated API performance load probe
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          npm run start > /tmp/connectloop-perf.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/connectloop-perf.log' EXIT
+          for i in {1..45}; do
+            if curl -fsS http://127.0.0.1:4000/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4000/api/health
           node server/test/performance-load.mjs
       - name: Browser playback and WebRTC smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           sudo apt-get install -y coturn
           npm install --no-save --package-lock=false playwright

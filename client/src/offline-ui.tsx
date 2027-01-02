@@ -6,10 +6,10 @@ import {enableOffline,getOutbox,hasOutbox,hasSavedContent,markSavedContent,offli
 export function useCachedFirstPage<T>(owner:string,key:readonly unknown[],path:string){
   const qc=useQueryClient(),hash=JSON.stringify(key);
   useEffect(()=>{
-    if(!path||!offlineEnabled(owner)||qc.getQueryData(key)!==undefined)return;
+    if(!path||!offlineEnabled(owner)||qc.getQueryData(key)!==undefined||qc.getQueryState(key)?.status==="error")return;
     let cancelled=false;
     void readOfflinePage<T>(owner,path).then(data=>{
-      if(!cancelled&&offlineOwner()===owner&&data!==undefined&&qc.getQueryData(key)===undefined){
+      if(!cancelled&&offlineOwner()===owner&&data!==undefined&&qc.getQueryData(key)===undefined&&qc.getQueryState(key)?.status!=="error"){
         markSavedContent(path,true);
         qc.setQueryData(key,{pages:[data],pageParams:[""]},{updatedAt:1});
       }
@@ -32,18 +32,22 @@ type Sent={id:string;senderId:string;text:string;hasImage:boolean;createdAt:stri
 export function useOfflineSync(owner:string){
   const qc=useQueryClient();
   useEffect(()=>{
-    let stopped=false,running=false,nextSessionCheck=0,sessionFailures=0;
+    let stopped=false,running=false,nextSessionCheck=0,sessionFailures=0,verifiedAt=Date.now();
     const flush=async()=>{
       if(stopped||running||Date.now()<nextSessionCheck||offlineOwner()!==owner||!offlineEnabled(owner)||!navigator.onLine)return;
       running=true;
       const work=async()=>{
         const items=(await getOutbox(owner)).filter(x=>!x.failure&&x.nextAt<=Date.now()).slice(0,8);
         if(!items.length||stopped)return;
-        let session:Session;
-        try{session=await api<Session>("/auth/session","GET",undefined,{signal:AbortSignal.timeout(15000)});sessionFailures=0;nextSessionCheck=0;}
-        catch{sessionFailures++;nextSessionCheck=Date.now()+Math.min(60_000,1000*2**Math.min(sessionFailures,6));return;}
-        if(session.user?.id!==owner||offlineOwner()!==owner){await purgeOffline(owner);return;}
-        setToken(session.csrf);
+        // The mounted shell is already authenticated; avoid an extra round trip
+        // for each message. Revalidate after reconnect, token errors, or 30 seconds.
+        if(Date.now()-verifiedAt>30_000){
+          let session:Session;
+          try{session=await api<Session>("/auth/session","GET",undefined,{signal:AbortSignal.timeout(15000)});sessionFailures=0;nextSessionCheck=0;}
+          catch{sessionFailures++;nextSessionCheck=Date.now()+Math.min(60_000,1000*2**Math.min(sessionFailures,6));return;}
+          if(session.user?.id!==owner||offlineOwner()!==owner){await purgeOffline(owner);return;}
+          setToken(session.csrf);verifiedAt=Date.now();
+        }
         const changed=new Set<string>();
         for(const item of items){
           if(stopped||offlineOwner()!==owner||!offlineEnabled(owner)||!navigator.onLine)break;
@@ -63,6 +67,7 @@ export function useOfflineSync(owner:string){
           }catch(error){
             if(stopped||offlineOwner()!==owner)break;
             const status=error instanceof ApiError?error.status:0;
+            if(status===401||status===403)verifiedAt=0;
             const retry=isTransientApiError(error)||[401,403,429].includes(status)||
               (error instanceof DOMException&&["TimeoutError","AbortError"].includes(error.name));
             const attempts=item.attempts+1;
@@ -84,8 +89,9 @@ export function useOfflineSync(owner:string){
     };
     const kick=()=>void flush();kick();
     const timer=window.setInterval(kick,5000);
-    window.addEventListener("online",kick);window.addEventListener("cl:offline-change",kick);
-    return()=>{stopped=true;clearInterval(timer);window.removeEventListener("online",kick);window.removeEventListener("cl:offline-change",kick);};
+    const reconnect=()=>{verifiedAt=0;nextSessionCheck=0;kick();};
+    window.addEventListener("online",reconnect);window.addEventListener("cl:offline-change",kick);
+    return()=>{stopped=true;clearInterval(timer);window.removeEventListener("online",reconnect);window.removeEventListener("cl:offline-change",kick);};
   },[owner,qc]);
 }
 export function OfflineIndicator(){

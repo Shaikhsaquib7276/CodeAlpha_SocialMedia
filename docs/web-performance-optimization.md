@@ -29,3 +29,10 @@ Remaining: actual browser profiling/benchmarks, database indexes and backend pro
 - Cross-tab session-change invalidation; cached resources deleted on explicit authorization rejection; queue update cannot intentionally recreate a discarded row. Browser session expiry removes local access.
 - Cloud HLS part tokens are encrypted, scoped to post and asset, expiring, and only allow the configured authenticated Cloudinary host/path. No raw signed provider URL is exposed. Local rendition access tested using a private post and a different user. Provider-side transformation still requires real account validation.
 - CI uses the existing tsx test runner for TypeScript imports, pinned HLS package checksum, a mocked Redis contract, authenticated feed/inbox/thread load probe, and real-browser offline outbox/HLS regressions. CI logs provide measurements; no speed claim before tests pass.
+
+### Further regression fixes
+
+- Replaced the existing unread-badge correlated aggregate with bounded conversation batches using the same receipt boundary as direct chat unread counts. The baseline main CI already failed the grouped badge assertion at api-smoke.mjs:494; the change preserves block and active-account checks.
+- Single-post/media entitlement checks now query only the target author relationship, reducing overhead on every image/video request. Additional covering indexes for public authors and viewer reactions.
+- Local HLS generation now uses a single bounded in-process worker after successful MP4 upload, with readiness recorded on the asset. It is optional and not a durable job queue; old clips and work lost on restart fall back to MP4. Do not enable local HLS on ephemeral storage without accepting that limitation.
+- Performance load and browser tests run independently after a successful build, so an unrelated legacy API regression cannot suppress measurements.
