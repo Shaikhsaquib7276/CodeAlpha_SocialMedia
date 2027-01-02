@@ -2,6 +2,7 @@ import {ChatPushMute} from "./push";
 import {AvatarPhoto} from "./phase5";
 import { useEffect, useState } from "react";
 import { DirectThread } from "./direct-thread";
+import {useCachedFirstPage} from "./offline-ui";
 import { ArrowLeft, Phone, Video, Bell, Heart, MessageCircle, UserPlus, AtSign, Check, CheckCheck, ChevronRight, Search, Plus } from "lucide-react";
 import {
   useQuery,
@@ -242,8 +243,9 @@ export function StartMessage({ id }: { id: string }) {
 export function Messages({user,connected}:{user:User;connected:boolean}){
  const {id}=useParams();
  const [search,setSearch]=useState("");
+ useCachedFirstPage<Page<Conversation>>(user.id,["conversations"],"/conversations");
  const list=useInfiniteQuery({
-  queryKey:["conversations"],initialPageParam:"",
+  queryKey:["conversations"],initialPageParam:"",networkMode:"always",
   queryFn:({pageParam})=>api<Page<Conversation>>("/conversations"+(pageParam?"?before="+encodeURIComponent(pageParam):"")),
   getNextPageParam:p=>p.nextCursor??undefined,refetchInterval:connected?false:15000
  });

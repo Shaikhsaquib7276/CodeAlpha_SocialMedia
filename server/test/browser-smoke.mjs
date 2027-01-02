@@ -114,9 +114,17 @@ try {
   const asset=await a.api("POST","/videos",clip,201,{"Content-Type":"video/mp4"});
   const post=await a.api("POST","/posts",{text:"Browser video",visibility:"only-me",videoId:asset.id},201);
   const p=await a.ctx.newPage();
+  const navigationStart=performance.now();
   await p.goto(origin+"/posts/"+post.id);
   const player=p.locator("video[aria-label^='Short video by']");
   await player.waitFor();
+  console.log("PERF browser",JSON.stringify(await p.evaluate(elapsed=>({
+    firstVideoVisibleMs:Math.round(elapsed),
+    navigationMs:Math.round(performance.getEntriesByType("navigation")[0]?.duration??0),
+    resourceCount:performance.getEntriesByType("resource").length,
+    transferBytes:performance.getEntriesByType("resource").reduce((sum,r)=>sum+(r.transferSize??0),0),
+    domNodes:document.querySelectorAll("*").length
+  }),performance.now()-navigationStart)));
   await player.scrollIntoViewIfNeeded();
   await player.evaluate(async v=>{v.muted=true;await v.play();});
   await p.waitForFunction(()=>document.querySelector("video[aria-label^='Short video by']")?.currentTime>0.2,{},{timeout:30000});
@@ -167,6 +175,20 @@ try {
   const conversation=await a.api("POST","/conversations",{userId:b.user.id});
   const shared=origin+"/posts/"+photoPost.id;
   await a.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:shared,imageId:picture.id},201);
+  // Exercise durable text outbox in a real browser with a disconnected network.
+  await p.goto(origin+"/settings");
+  await p.getByLabel("Keep recent pages and queued text messages on this device").check();
+  await p.goto(origin+"/messages/"+conversation.id);
+  await p.getByRole("textbox",{name:"Message",exact:true}).waitFor();
+  await p.getByText(shared,{exact:true}).waitFor();
+  await a.ctx.setOffline(true);
+  await p.getByRole("textbox",{name:"Message",exact:true}).fill("Queued browser test");
+  await p.getByRole("button",{name:"Send",exact:true}).click();
+  await p.getByText("Queued · waiting to send",{exact:true}).waitFor();
+  await a.ctx.setOffline(false);
+  await p.waitForFunction(()=>!document.body.textContent.includes("Queued · waiting to send"),{},{timeout:45000});
+  const synced=await a.api("GET","/conversations/"+conversation.id+"/messages");
+  assert.equal(synced.items.filter(m=>m.text==="Queued browser test").length,1);
   await p.goto(origin+"/messages/"+conversation.id);
   await p.getByRole("button",{name:"Preview Chat image"}).click();
   await p.locator("dialog[open]").waitFor();

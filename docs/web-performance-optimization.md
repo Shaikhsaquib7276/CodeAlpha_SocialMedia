@@ -11,3 +11,15 @@ Scope: web client only, based on main 4be07b2. No Android code, production hosti
 - CI adds network-policy tests and runs existing checks on the new branch.
 
 Remaining: actual browser profiling/benchmarks, database indexes and backend profiling (shared with Android), persistent offline outbox, optimistic likes/comments, upload compression, CDN/HLS and virtualized long lists. No performance gain is claimed until measured.
+
+## Advanced optimization pass
+
+- Web IndexedDB opt-in, account-scoped AES-GCM browser-local encryption. First-page snapshots for supported feed/conversation paths (1 hour, 36 pages); text-only durable outbox (7 days, 100 messages), idempotent client IDs, reconnect/periodic retry, explicit failure/discard, logout cleanup. No offline login, no closed-browser delivery guarantee, no persistent media or full history. Browser-local key is not E2EE.
+- Optimistic reactions and comments, targeted invalidation; failed non-idempotent comment writes are not retried.
+- Best-effort browser image downscaling/compression (JPEG/WebP, 1600px, preserve original if not materially smaller); server still validates uploads.
+- Measured placeholders for long feed/chat lists, pin interacted items and accessibility setting to render all. No virtualization on small lists.
+- Mongo compound indexes, batched inbox authorization/contact/receipt lookup, bounded query concurrency, mapped feed decorations.
+- Redis optional REST cache for non-authoritative post counts only. Set REDIS_REST_URL, REDIS_REST_TOKEN and environment-specific REDIS_CACHE_NAMESPACE in hosting secrets. No auth/visibility/chat caching; 8s TTL and mutation invalidation, timeout/circuit breaker; Mongo fallback. Redis service not provisioned by code.
+- Optional HLS_ENABLED=1. Local: two FFmpeg renditions for new uploads (requires persistent MEDIA_DIR); existing clips fall back to MP4. Cloudinary: authenticated adaptive manifest/segments through authorized backend proxy, on-demand transform availability/account quota and delivery must be verified. HLS.js loads only on use; MP4 fallback. Never return provider signed URLs or remove existing access checks. Additional bandwidth/CPU/storage costs possible. No live provider config changed.
+- Immutable Vite fingerprinted assets. Local disposable bounded concurrent API load probe and browser navigation/resource benchmark output in CI. Browser regression exercises offline outbox. No production load test.
+- SQLite remains an Android technology in this project; web uses IndexedDB. Android source untouched. Shared backend changes are additive/compatible but require regression testing before production deployment.

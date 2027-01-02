@@ -83,6 +83,9 @@ import {
   type Page,
   type Session,
 } from "./api";
+import {offlineOwner,setOfflineOwner,purgeOffline} from "./offline-store";
+import {OfflineSettings,OfflineIndicator,useCachedFirstPage,useOfflineSync} from "./offline-ui";
+import {WindowedItem,WindowingSettings,useWindowing} from "./windowed-item";
 import "./styles.css";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: retryRead, retryDelay: attempt => Math.min(500 * 2 ** attempt, 4000), staleTime: 15_000, gcTime: 5 * 60_000 } },
@@ -277,12 +280,13 @@ function useAction() {
   return {
     busy,
     error,
-    run: async (fn: () => Promise<unknown>) => {
+    run: async (fn: () => Promise<unknown>, keys?: readonly (readonly unknown[])[]) => {
       setBusy(true);
       setError(null);
       try {
         await fn();
-        await client.invalidateQueries();
+        if(keys)await Promise.all(keys.map(queryKey=>client.invalidateQueries({queryKey})));
+        else await client.invalidateQueries();
         return true;
       } catch (e) {
         setError(e);
@@ -403,7 +407,13 @@ function PostCard({ post, user }: { post: Post; user: User }) {
     [comment, setComment] = useState(""),
     [editing, setEditing] = useState(false),
     [draft, setDraft] = useState(post.text),
-    [visibility, setVisibility] = useState(post.visibility);
+    [visibility, setVisibility] = useState(post.visibility),
+    [optimisticLike,setOptimisticLike]=useState<boolean|null>(null),
+    [optimisticSave,setOptimisticSave]=useState<boolean|null>(null),
+    [pendingComment,setPendingComment]=useState("");
+  const liked=optimisticLike??post.liked, saved=optimisticSave??post.saved;
+  const likes=Math.max(0,post.likes+(liked===post.liked?0:liked?1:-1));
+  const postKeys=[["feed"],["post",post.id]] as const;
   const comments = useInfiniteQuery({
     queryKey: ["comments", post.id],
     initialPageParam: "",
@@ -518,36 +528,38 @@ function PostCard({ post, user }: { post: Post; user: User }) {
       )}
       {post.hasVideo && <VideoPlayer post={post} />}
       <div className="stats">
-        <span>{post.likes} likes</span>
-        <span>{post.comments} comments</span>
+        <span>{likes} likes</span>
+        <span>{post.comments+(pendingComment?1:0)} comments</span>
       </div>
       <div className="actions">
         <button
-          className={post.liked ? "selected" : ""}
-          aria-pressed={post.liked}
+          className={liked ? "selected" : ""}
+          aria-pressed={liked}
           disabled={action.busy}
-          onClick={() =>
-            action.run(() =>
-              api(`/posts/${post.id}/likes`, post.liked ? "DELETE" : "PUT"),
-            )
-          }
+          onClick={async()=>{
+            if(action.busy)return;
+            setOptimisticLike(!liked);
+            try{await action.run(()=>api(`/posts/${post.id}/likes`,liked?"DELETE":"PUT"),postKeys);}
+            finally{setOptimisticLike(null);}
+          }}
         >
-          <Heart size={19} fill={post.liked ? "currentColor" : "none"} /> Like
+          <Heart size={19} fill={liked ? "currentColor" : "none"} /> Like
         </button>
         <button aria-expanded={open} onClick={() => setOpen(!open)}>
           <MessageCircle size={19} /> Comment
         </button>
         <button
-          className={post.saved ? "saved" : ""}
-          aria-pressed={post.saved}
+          className={saved ? "saved" : ""}
+          aria-pressed={saved}
           disabled={action.busy}
-          onClick={() =>
-            action.run(() =>
-              api(`/posts/${post.id}/bookmarks`, post.saved ? "DELETE" : "PUT"),
-            )
-          }
+          onClick={async()=>{
+            if(action.busy)return;
+            setOptimisticSave(!saved);
+            try{await action.run(()=>api(`/posts/${post.id}/bookmarks`,saved?"DELETE":"PUT"),postKeys);}
+            finally{setOptimisticSave(null);}
+          }}
         >
-          <Bookmark size={19} fill={post.saved ? "currentColor" : "none"} />{" "}
+          <Bookmark size={19} fill={saved ? "currentColor" : "none"} />{" "}
           Save
         </button>
       </div>
@@ -584,6 +596,7 @@ function PostCard({ post, user }: { post: Post; user: User }) {
                 )}
               </div>
             ))}
+          {pendingComment&&<div className="notice" role="status"><Avatar user={user}/><div><strong>{user.displayName}</strong><p>{pendingComment}</p><small>Sending…</small></div></div>}
           {comments.hasNextPage && (
             <button
               className="link"
@@ -596,12 +609,11 @@ function PostCard({ post, user }: { post: Post; user: User }) {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (
-                await action.run(() =>
-                  api(`/posts/${post.id}/comments`, "POST", { text: comment }),
-                )
-              )
-                setComment("");
+              if(action.busy||!comment.trim())return;
+              const value=comment.trim();setPendingComment(value);
+              try{
+                if(await action.run(()=>api(`/posts/${post.id}/comments`,"POST",{text:value}),[...postKeys,["comments",post.id]]))setComment("");
+              }finally{setPendingComment("");}
             }}
           >
             <input
@@ -609,6 +621,7 @@ function PostCard({ post, user }: { post: Post; user: User }) {
               aria-label="Write a comment"
               placeholder="Write a comment…"
               value={comment}
+              disabled={action.busy}
               maxLength={500}
               required
               onChange={(e) => setComment(e.target.value)}
@@ -638,8 +651,12 @@ function Feed({
   search?: string;
   tag?: string;
 }) {
+  const key=["feed",mode,author,search,tag] as const;
+  const windowing=useWindowing();
+  useCachedFirstPage<Page<Post>>(user.id,key,search||tag||author?"":"/feed?mode="+mode+"&cursor=");
   const feed = useInfiniteQuery({
-    queryKey: ["feed", mode, author, search, tag],
+    queryKey: key,
+    networkMode:"always",
     initialPageParam: "",
     queryFn: ({ pageParam, signal }) =>
       api<Page<Post>>(
@@ -671,7 +688,7 @@ function Feed({
     <>
       {feed.isError && <p role="status" className="small">Connection interrupted. Showing previously loaded posts. <button className="link" onClick={() => void feed.refetch()}>Retry</button></p>}
       {posts.length ? (
-        posts.map((p) => <PostCard key={p.id} post={p} user={user} />)
+        posts.map((p) => <WindowedItem key={p.id} enabled={windowing&&posts.length>40}><PostCard post={p} user={user}/></WindowedItem>)
       ) : (
         <Busy>
           Nothing to show yet.{" "}
@@ -1118,6 +1135,7 @@ function Shell({
     navigate = useNavigate(),
     connected = useRealtime(user.id);
   usePushRefresh(user.id);
+  useOfflineSync(user.id);
   const location=useLocation();
   const notices=useNotificationFeed();
   const activityUnread=notices.data?.pages.reduce((total,p)=>total+p.items.filter(n=>!n.read).length,0)??0;
@@ -1226,6 +1244,7 @@ function Shell({
           <div className="header-actions">{toggle}</div>
         </header>
         <ErrorLine error={error} />
+        <OfflineIndicator/>
         <IncomingCallBanner />
         {!callPage&&<ResumeCallBanner userId={user.id}/>}
         <Routes>
@@ -1279,6 +1298,8 @@ function Shell({
                 <VerifyEmail user={user} />
                 <ProfilePhotos user={user} onUser={onUser} />
                 <InterestSettings />
+                <OfflineSettings owner={user.id}/>
+                <WindowingSettings/>
                 <SettingsPage user={user} onUser={onUser} />
                 <button className="primary" onClick={logout}>
                   Sign out
@@ -1330,6 +1351,7 @@ function App() {
     setError(null);
     try {
       const s = await api<Session>("/auth/session");
+      setOfflineOwner(s.user?.id??null);
       setToken(s.csrf);
       setSession(s);
     } catch (e) {
@@ -1339,8 +1361,17 @@ function App() {
   useEffect(() => {
     void load();
   }, []);
+  useEffect(()=>{
+    const crossTab=(event:StorageEvent)=>{
+      if(event.key==="cl-auth-change"){setOfflineOwner(null);qc.clear();location.reload();}
+    };
+    window.addEventListener("storage",crossTab);
+    return()=>window.removeEventListener("storage",crossTab);
+  },[]);
   function onAuth(s: Session) {
     qc.clear();
+    setOfflineOwner(s.user?.id??null);
+    try{localStorage.setItem("cl-auth-change",crypto.randomUUID());}catch{}
     setToken(s.csrf);
     setSession(s);
   }
@@ -1380,6 +1411,10 @@ function App() {
       onUser={(u) => setSession((s) => (s ? { ...s, user: u } : s))}
       onLogout={async () => {
         await api("/auth/logout", "POST");
+        const previous=offlineOwner();
+        setOfflineOwner(null);
+        if(previous)await purgeOffline(previous).catch(()=>{});
+        try{localStorage.setItem("cl-auth-change",crypto.randomUUID());}catch{}
         qc.clear();
         setSession(null);
         await load();

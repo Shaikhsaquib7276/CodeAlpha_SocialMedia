@@ -1,3 +1,5 @@
+import {canCachePage,markSavedContent,offlineEnabled,offlineOwner,readOfflinePage,saveOfflinePage} from "./offline-store";
+import {compressImage} from "./image-compression";
 export type User = {
   id: string;
   username: string;
@@ -67,6 +69,17 @@ export async function api<T>(
   body?: unknown,
   options?: { signal?: AbortSignal },
 ): Promise<T> {
+  const owner=offlineOwner(),cacheable=method==="GET"&&!!owner&&offlineEnabled(owner)&&canCachePage(path);
+  const fromStorage=async()=>{
+    if(!cacheable||!owner||options?.signal?.aborted||offlineOwner()!==owner)return undefined;
+    const saved=await readOfflinePage<T>(owner,path);
+    if(saved!==undefined)markSavedContent(path,true);
+    return saved;
+  };
+  if(cacheable&&!navigator.onLine){
+    const saved=await fromStorage();if(saved!==undefined)return saved;
+    throw new NetworkError("You are offline and this page is not saved.");
+  }
   const controller = new AbortController();
   const cancel = () => controller.abort(options?.signal?.reason);
   if (options?.signal?.aborted) cancel();
@@ -95,12 +108,18 @@ export async function api<T>(
   });
   if (!response.ok)
     throw new ApiError(data?.error ?? `Request failed (${response.status}).`, response.status);
+  if(cacheable&&owner&&offlineOwner()===owner){
+    markSavedContent(path,false);void saveOfflinePage(owner,path,data);
+  }
   return data as T;
   } catch (error) {
     if (options?.signal?.aborted) throw error;
-    if (timedOut) throw new NetworkError("The server is taking longer than expected. Please retry.");
-    if (error instanceof TypeError) throw new NetworkError();
-    throw error;
+    if(error instanceof ApiError&&[401,403,404].includes(error.status)){markSavedContent(path,false);throw error;}
+    const failure=timedOut?new NetworkError("The server is taking longer than expected. Please retry."):error instanceof TypeError?new NetworkError():error;
+    if(isTransientApiError(failure)){
+      const saved=await fromStorage();if(saved!==undefined)return saved;
+    }
+    throw failure;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     options?.signal?.removeEventListener("abort", cancel);
@@ -110,6 +129,7 @@ export function currentToken() {
   return token;
 }
 export async function uploadImage(file: File, alt = "") {
+  file=await compressImage(file);
   const response = await fetch("/api/v1/media", {
     method: "POST",
     credentials: "same-origin",

@@ -5,24 +5,28 @@ import {Heart,MessageCircle,Bookmark,Share2,Download,Volume2,VolumeX,Play,Pause,
 import {api,isTransientApiError,type Post,type Page} from "./api";
 import {LinkedText} from "./media-ui";
 import {AvatarPhoto} from "./phase5";
+import {useVideoSource} from "./adaptive-video";
 function Reel({post,active,preloadNext,muted,setMuted}:{post:Post;active:boolean;preloadNext:boolean;muted:boolean;setMuted:(v:boolean)=>void}){
  const video=useRef<HTMLVideoElement>(null),qc=useQueryClient();
  const [paused,setPaused]=useState(false),[playing,setPlaying]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
+ const [like,setLike]=useState<boolean|null>(null),[save,setSave]=useState<boolean|null>(null);
+ const liked=like??post.liked,saved=save??post.saved,likes=Math.max(0,post.likes+(liked===post.liked?0:liked?1:-1));
+ useVideoSource(video,post.id,!!post.hasHls,active?"active":preloadNext?"preload":"off",active&&!paused);
  useEffect(()=>{const v=video.current;if(!v)return;const sync=()=>{if(active&&!paused&&document.visibilityState==="visible")void v.play().catch(()=>setPlaying(false));else v.pause();};sync();document.addEventListener("visibilitychange",sync);return()=>{document.removeEventListener("visibilitychange",sync);v.pause();};},[active,paused]);
- async function action(kind:"likes"|"bookmarks",enabled:boolean){if(busy)return;setBusy(true);setNotice("");try{await api("/posts/"+post.id+"/"+kind,enabled?"DELETE":"PUT");await qc.invalidateQueries({queryKey:["feed"]});}catch(e){setNotice(e instanceof Error?e.message:"Request failed");}finally{setBusy(false);}}
+ async function action(kind:"likes"|"bookmarks",enabled:boolean){if(busy)return;setBusy(true);setNotice("");const change=kind==="likes"?setLike:setSave;change(!enabled);try{await api("/posts/"+post.id+"/"+kind,enabled?"DELETE":"PUT");await Promise.all([qc.invalidateQueries({queryKey:["feed"]}),qc.invalidateQueries({queryKey:["post",post.id]})]);}catch(e){setNotice(e instanceof Error?e.message:"Request failed");}finally{change(null);setBusy(false);}}
  async function share(){const url=location.origin+"/posts/"+post.id;try{if(navigator.share)await navigator.share({title:"ConnectLoop reel",url});else{await navigator.clipboard.writeText(url);setNotice("Link copied");}}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setNotice("Open the post to copy its link.");}}
  function toggle(){const v=video.current;if(!v)return;if(v.paused){setPaused(false);void v.play().catch(()=>setNotice("Tap play to resume"));}else{setPaused(true);v.pause();}}
  return <article className="cl-reel-item" data-reel={post.id}>
- <video ref={video} src={active||preloadNext?"/api/v1/posts/"+post.id+"/video":undefined} poster={"/api/v1/posts/"+post.id+"/video/poster"} preload="metadata" playsInline loop muted={muted} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onError={()=>{if(active)setError("Video unavailable. Try reopening this reel.");}}/>
+ <video ref={video} poster={"/api/v1/posts/"+post.id+"/video/poster"} preload="metadata" playsInline loop muted={muted} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onError={()=>{if(active)setError("Video unavailable. Try reopening this reel.");}}/>
  <button className="cl-reel-play" aria-label={playing?"Pause reel":"Play reel"} onClick={toggle}>{!playing&&<Play size={42} fill="currentColor"/>}</button>
  <div className="cl-reel-shade"/>
  <div className="cl-reel-author"><Link to={"/profile/"+post.author.id}><span className="avatar cl5-avatar">{post.author.displayName.charAt(0).toUpperCase()}<AvatarPhoto user={post.author}/></span><strong>{post.author.displayName}</strong></Link><p><LinkedText text={post.text}/></p><Link to={"/posts/"+post.id}>View post</Link>{notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}</div>
  <div className="cl-reel-actions">
  <button aria-label={muted?"Unmute reel":"Mute reel"} onClick={()=>setMuted(!muted)}>{muted?<VolumeX/>:<Volume2/>}</button>
  <button aria-label={playing?"Pause video":"Play video"} onClick={toggle}>{playing?<Pause/>:<Play/>}</button>
- <button aria-label="Like reel" aria-pressed={post.liked} disabled={busy} onClick={()=>void action("likes",post.liked)}><Heart fill={post.liked?"#ff5577":"none"} stroke={post.liked?"#ff5577":"currentColor"}/><small>{post.likes}</small></button>
+ <button aria-label="Like reel" aria-pressed={liked} disabled={busy} onClick={()=>void action("likes",liked)}><Heart fill={liked?"#ff5577":"none"} stroke={liked?"#ff5577":"currentColor"}/><small>{likes}</small></button>
  <Link aria-label="Comments" to={"/posts/"+post.id}><MessageCircle/><small>{post.comments}</small></Link>
- <button aria-label="Save reel" aria-pressed={post.saved} disabled={busy} onClick={()=>void action("bookmarks",post.saved)}><Bookmark fill={post.saved?"currentColor":"none"}/></button>
+ <button aria-label="Save reel" aria-pressed={saved} disabled={busy} onClick={()=>void action("bookmarks",saved)}><Bookmark fill={saved?"currentColor":"none"}/></button>
  <button aria-label="Share reel" onClick={()=>void share()}><Share2/></button>
  <a aria-label="Download reel" href={"/api/v1/posts/"+post.id+"/video?download=1"} download><Download/></a>
  </div></article>;

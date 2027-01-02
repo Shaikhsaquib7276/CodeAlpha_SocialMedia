@@ -1853,3 +1853,8 @@ button:disabled{cursor:not-allowed}
  .cl-thread-page .cl-chat-modern .cl-chat-compose textarea.field{font-size:16px}
  .cl-thread-page .cl-chat-modern .cl-bubble{max-width:88%}
 }
+
+/* Measured DOM windowing: keep outer dimensions and preserve interacted items. */
+.cl-windowed-feed{display:flow-root;min-width:0}
+.cl-windowed-chat{display:flex;flex-direction:column;gap:5px;flex:0 0 auto;min-width:0}
+.cl-offline-banner{font-size:.85rem;padding:8px 12px;border-radius:8px;background:var(--soft);color:var(--ink);margin:4px 0}
