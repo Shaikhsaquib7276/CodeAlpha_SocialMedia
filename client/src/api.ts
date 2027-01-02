@@ -19,6 +19,7 @@ export type Post = {
   text: string;
   mediaIds?: string[];
   hasVideo?: boolean;
+  hasHls?: boolean;
   hashtags?: string[];
   visibility: "public" | "followers" | "only-me";
   createdAt: string;
@@ -40,8 +41,10 @@ export function setToken(value: string) {
   token = value;
 }
 export class ApiError extends Error {
-  constructor(message: string, public readonly status: number) {
+  readonly status: number;
+  constructor(message: string, status: number) {
     super(message);
+    this.status = status;
     this.name = "ApiError";
   }
 }

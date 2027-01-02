@@ -16,6 +16,8 @@ import { notify } from "./notifications.js";
 import { canView } from "./policy.mjs";
 import { normalizeInterests } from "./phase9-policy.mjs";
 import type { Types } from "mongoose";
+import { postCounts, invalidatePostCounts } from "./post-count-cache.js";
+import { config } from "./config.js";
 export const social = Router();
 social.use(auth);
 const ids = (rows: any[], key: string) => rows.map((r) => r[key]);
@@ -56,25 +58,22 @@ export async function visiblePost(id: Types.ObjectId, viewer: Types.ObjectId) {
   return post;
 }
 export async function decorate(posts: any[], viewer: Types.ObjectId) {
+  if (!posts.length) return [];
   const postIds = posts.map((p) => p._id);
-  const [authors, likes, comments, mine, saved] = await Promise.all([
+  const [authors, counts, mine, saved] = await Promise.all([
     User.find({
       _id: { $in: posts.map((p) => p.authorId) },
       status: "active",
     }).lean(),
-    Reaction.aggregate([
-      { $match: { postId: { $in: postIds } } },
-      { $group: { _id: "$postId", count: { $sum: 1 } } },
-    ]),
-    Comment.aggregate([
-      { $match: { postId: { $in: postIds } } },
-      { $group: { _id: "$postId", count: { $sum: 1 } } },
-    ]),
-    Reaction.find({ userId: viewer, postId: { $in: postIds } }).lean(),
-    Bookmark.find({ userId: viewer, postId: { $in: postIds } }).lean(),
+    postCounts(postIds),
+    Reaction.find({ userId: viewer, postId: { $in: postIds } }).select("postId").lean(),
+    Bookmark.find({ userId: viewer, postId: { $in: postIds } }).select("postId").lean(),
   ]);
+  const byAuthor = new Map(authors.map(a=>[String(a._id),a]));
+  const liked = new Set(mine.map(m=>String(m.postId)));
+  const bookmarked = new Set(saved.map(m=>String(m.postId)));
   return posts.flatMap((p) => {
-    const author = authors.find((a) => String(a._id) === String(p.authorId));
+    const author = byAuthor.get(String(p.authorId));
     return author
       ? [
           {
@@ -83,15 +82,14 @@ export async function decorate(posts: any[], viewer: Types.ObjectId) {
             text: p.text,
             mediaIds: (p.mediaIds ?? []).map(String),
             hasVideo: !!p.videoId,
+            hasHls: !!p.videoId && config.HLS_ENABLED === "1",
             hashtags: p.hashtags ?? [],
             visibility: p.visibility,
             createdAt: p.createdAt,
-            likes:
-              likes.find((l) => String(l._id) === String(p._id))?.count ?? 0,
-            comments:
-              comments.find((l) => String(l._id) === String(p._id))?.count ?? 0,
-            liked: mine.some((l) => String(l.postId) === String(p._id)),
-            saved: saved.some((l) => String(l.postId) === String(p._id)),
+            likes: counts.get(String(p._id))?.likes ?? 0,
+            comments: counts.get(String(p._id))?.comments ?? 0,
+            liked: liked.has(String(p._id)),
+            saved: bookmarked.has(String(p._id)),
           },
         ]
       : [];
@@ -421,6 +419,7 @@ for (const path of ["likes", "bookmarks"] as const) {
       } catch (e: any) {
         if (e.code !== 11000) throw e;
       }
+      if(path === "likes") await invalidatePostCounts(postId);
       res.status(204).end();
     }),
   );
@@ -428,8 +427,10 @@ for (const path of ["likes", "bookmarks"] as const) {
     `/posts/:id/${path}`,
     wrap(async (req, res) => {
       const filter = { postId: oid(req.params.id), userId: me(req) };
-      if (path === "likes") await Reaction.deleteOne(filter);
-      else await Bookmark.deleteOne(filter);
+      if (path === "likes") {
+        await Reaction.deleteOne(filter);
+        await invalidatePostCounts(filter.postId);
+      } else await Bookmark.deleteOne(filter);
       res.status(204).end();
     }),
   );
@@ -487,6 +488,7 @@ social.post(
       .strict()
       .parse(req.body);
     const c = await Comment.create({ postId, authorId: viewer, text });
+    await invalidatePostCounts(postId);
     await notify({
       recipientId: post.authorId,
       actorId: viewer,
@@ -509,6 +511,7 @@ social.delete(
     )
       throw new HttpError(404, "Comment unavailable.");
     await c.deleteOne();
+    await invalidatePostCounts(c.postId);
     res.status(204).end();
   }),
 );

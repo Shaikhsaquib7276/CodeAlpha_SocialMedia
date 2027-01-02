@@ -52,6 +52,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4000/api/health
           node server/test/api-smoke.mjs
+          node server/test/performance-load.mjs
       - name: Browser playback and WebRTC smoke
         run: |
           sudo apt-get install -y coturn
