@@ -1,7 +1,7 @@
 name: ConnectLoop CI
 on:
   push:
-    branches: [main]
+    branches: [main, feat/web-performance-optimization]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -36,6 +36,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: TypeScript and Vite build
         run: npm run build
+      - name: Web network policy tests
+        run: node --experimental-strip-types --test client/test/network-policy.test.mjs
       - name: Node policy and FFmpeg tests
         run: npm test
       - name: API integration smoke

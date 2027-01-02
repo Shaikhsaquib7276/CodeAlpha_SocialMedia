@@ -82,7 +82,7 @@ export function VideoPlayer({ post }: { post: Post }) {
         ref={ref}
         controls
         playsInline
-        preload="metadata"
+        preload="none"
         poster={"/api/v1/posts/" + post.id + "/video/poster"}
         src={"/api/v1/posts/" + post.id + "/video"}
         onWaiting={() => setBuffering(true)}

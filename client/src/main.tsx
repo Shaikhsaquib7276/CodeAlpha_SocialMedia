@@ -1,6 +1,8 @@
 import React, {
   useEffect,
   useState,
+  lazy,
+  Suspense,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -63,15 +65,17 @@ import { VideoPlayer, SharePost, ReelComposer } from "./phase7";
 import { MediaGallery, LinkedText } from "./media-ui";
 import { Film, Phone, ImagePlus, Play, ChevronRight } from "lucide-react";
 import { CallsPage, IncomingCallBanner, ResumeCallBanner } from "./calls";
-import {AdminDashboard} from "./admin";
+const AdminDashboard = lazy(() => import("./admin").then(m => ({ default: m.AdminDashboard })));
 import {ThemePicker,readTheme,type Theme} from "./themes";
-import {ReelsPage} from "./reels";
+const ReelsPage = lazy(() => import("./reels").then(m => ({ default: m.ReelsPage })));
 import {PushSettings,usePushRefresh} from "./push";
 import { InterestSettings } from "./phase9";
 import { Bell, Mail } from "lucide-react";
 import {
   api,
   setToken,
+  retryRead,
+  isTransientApiError,
   uploadImage,
   type User,
   type Post,
@@ -81,7 +85,7 @@ import {
 } from "./api";
 import "./styles.css";
 const qc = new QueryClient({
-  defaultOptions: { queries: { retry: false, staleTime: 15_000 } },
+  defaultOptions: { queries: { retry: retryRead, retryDelay: attempt => Math.min(500 * 2 ** attempt, 4000), staleTime: 15_000, gcTime: 5 * 60_000 } },
 });
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "Something went wrong.";
@@ -637,7 +641,7 @@ function Feed({
   const feed = useInfiniteQuery({
     queryKey: ["feed", mode, author, search, tag],
     initialPageParam: "",
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       api<Page<Post>>(
         (search
           ? `/discover/posts?q=${encodeURIComponent(search)}&`
@@ -648,13 +652,12 @@ function Feed({
               : `/feed?mode=${mode}&`) +
           "cursor=" +
           encodeURIComponent(pageParam),
-      ).catch((e) => {
-        throw e;
-      }),
+        "GET", undefined, { signal },
+      ),
     getNextPageParam: (p) => p.nextCursor ?? undefined,
   });
   if (feed.isPending) return <Busy />;
-  if (feed.isError)
+  if (feed.isError && (!feed.data || !isTransientApiError(feed.error)))
     return (
       <div className="card contentcard">
         <ErrorLine error={feed.error} />
@@ -663,9 +666,10 @@ function Feed({
         </button>
       </div>
     );
-  const posts = feed.data.pages.flatMap((p) => p.items);
+  const posts = feed.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <>
+      {feed.isError && <p role="status" className="small">Connection interrupted. Showing previously loaded posts. <button className="link" onClick={() => void feed.refetch()}>Retry</button></p>}
       {posts.length ? (
         posts.map((p) => <PostCard key={p.id} post={p} user={user} />)
       ) : (
@@ -1238,7 +1242,7 @@ function Shell({
           <Route path="/posts/:id" element={<SinglePost user={user} />} />
           <Route path="/discover/tag/:tag" element={<TagPage user={user} />} />
           <Route path="/stories" element={<Stories user={user} />} />
-          <Route path="/reels" element={<ReelsPage/>} />
+          <Route path="/reels" element={<Suspense fallback={<Busy />}><ReelsPage/></Suspense>} />
           <Route path="/reels/new" element={<ReelComposer />} />
           <Route
             path="/groups"
@@ -1264,7 +1268,7 @@ function Shell({
             }
           />
           <Route path="/profile/:id" element={<Profile user={user} theme={theme} onTheme={setTheme}/>} />
-          <Route path="/admin" element={<AdminDashboard user={user}/>} />
+          <Route path="/admin" element={<Suspense fallback={<Busy />}><AdminDashboard user={user}/></Suspense>} />
           <Route path="/moderation" element={<Moderation user={user} />} />
           <Route
             path="/settings"

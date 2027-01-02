@@ -38,19 +38,18 @@ export function useRealtime(userId: string) {
     });
     socket.on("disconnect", () => setConnected(false));
     socket.on("connect_error", () => setConnected(false));
+    // Coalesce bursts of generic refresh events; call-specific events stay immediate.
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     socket.on("refresh", () => {
-      for (const key of [
-        "conversations",
-        "pushUnread",
-        "messages",
-        "notifications",
-        "calls",
-        "groups",
-        "groupMessages",
-      ])
-        void client.invalidateQueries({ queryKey: [key] });
+      if (refreshTimer !== undefined) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        const keys = new Set(["conversations", "pushUnread", "messages", "notifications", "calls", "groups", "groupMessages"]);
+        void client.invalidateQueries({ predicate: q => keys.has(String(q.queryKey[0])) });
+      }, 120);
     });
     return () => {
+      if (refreshTimer !== undefined) clearTimeout(refreshTimer);
       socket.disconnect();
     };
   }, [userId, client]);

@@ -24,6 +24,8 @@ export function AvatarPhoto({ user }: { user: User }) {
       className="cl5-avatar-photo"
       src={mediaUrl(user, "avatar")}
       alt=""
+      loading="lazy"
+      decoding="async"
       onError={(e) => {
         e.currentTarget.style.display = "none";
       }}
@@ -38,6 +40,7 @@ export function ProfileCover({ user }: { user: User }) {
           key={mediaUrl(user, "cover")}
           src={mediaUrl(user, "cover")}
           alt="Profile cover"
+          decoding="async"
           onError={(e) => {
             e.currentTarget.style.display = "none";
           }}
