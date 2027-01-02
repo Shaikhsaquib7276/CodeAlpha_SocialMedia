@@ -32,10 +32,11 @@ type Sent={id:string;senderId:string;text:string;hasImage:boolean;createdAt:stri
 export function useOfflineSync(owner:string){
   const qc=useQueryClient();
   useEffect(()=>{
-    let stopped=false,running=false,nextSessionCheck=0,sessionFailures=0,verifiedAt=Date.now();
+    let stopped=false,running=false,rerun=false,nextSessionCheck=0,sessionFailures=0,verifiedAt=Date.now();
     const flush=async()=>{
-      if(stopped||running||Date.now()<nextSessionCheck||offlineOwner()!==owner||!offlineEnabled(owner)||!navigator.onLine)return;
-      running=true;
+      if(stopped||Date.now()<nextSessionCheck||offlineOwner()!==owner||!offlineEnabled(owner)||!navigator.onLine)return;
+      if(running){rerun=true;return;}
+      running=true;rerun=false;
       const work=async()=>{
         const items=(await getOutbox(owner)).filter(x=>!x.failure&&x.nextAt<=Date.now()).slice(0,8);
         if(!items.length||stopped)return;
@@ -85,7 +86,7 @@ export function useOfflineSync(owner:string){
         if(navigator.locks)await navigator.locks.request("cl-offline-sync:"+owner,{ifAvailable:true},async lock=>{if(lock)await work();});
         else await work(); // same client UUID prevents duplicates on unsupported browsers
       }catch{/* leave durable messages for reconnect */}
-      finally{running=false;}
+      finally{running=false;if(rerun&&!stopped){rerun=false;queueMicrotask(()=>void flush());}}
     };
     const kick=()=>void flush();kick();
     const timer=window.setInterval(kick,5000);

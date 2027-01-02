@@ -4,7 +4,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, currentToken, type Post } from "./api";
 import "./phase7.css";
 import { DownloadMedia } from "./media-ui";
-import {useVideoSource} from "./adaptive-video";
 
 const MAX_BYTES = 30 * 1024 * 1024;
 const errorText = (e: unknown) =>
@@ -49,14 +48,6 @@ function uploadVideo(
 export function VideoPlayer({ post }: { post: Post }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState(""), [buffering, setBuffering] = useState(false);
-  const [near,setNear]=useState(false);
-  useVideoSource(ref,post.id,!!post.hasHls,post.hasHls&&!near?"off":"active",false);
-  useEffect(()=>{
-    const el=ref.current;if(!el)return;
-    if(typeof IntersectionObserver==="undefined"){setNear(true);return;}
-    const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setNear(true);observer.disconnect();}},{rootMargin:"400px"});
-    observer.observe(el);return()=>observer.disconnect();
-  },[post.id]);
   useEffect(() => {
     setError("");
     setBuffering(false);
@@ -91,9 +82,9 @@ export function VideoPlayer({ post }: { post: Post }) {
         ref={ref}
         controls
         playsInline
-        preload="none"
+        preload="metadata"
         poster={"/api/v1/posts/" + post.id + "/video/poster"}
-        src={!post.hasHls?"/api/v1/posts/"+post.id+"/video":undefined}
+        src={"/api/v1/posts/"+post.id+"/video"}
         onWaiting={() => setBuffering(true)}
         onPlaying={() => {setBuffering(false);setError("");}}
         onCanPlay={() => setBuffering(false)}

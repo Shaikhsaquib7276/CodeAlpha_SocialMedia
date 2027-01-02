@@ -299,16 +299,18 @@ export function DirectThread({
     setAtBottom(true);
     setSending({text:normalized,hasImage:!!file});
     try {
-      if(!file&&offlineEnabled(user.id)){
+      if(!file&&offlineEnabled(user.id)&&(!navigator.onLine||queued.some(item=>!item.failure))){
         await enqueueText(user.id,id,draft.clientId,draft.text);
         pending.current=null;setText("");setSending(null);lastTyped.current=0;return;
       }
       if (file && !draft.imageId) draft.imageId = (await uploadImage(file)).id;
+      // Online sends must not wait for the offline worker. If the outcome is
+      // uncertain, enqueue the SAME client UUID so retries stay idempotent.
       const sent = await api<Message>("/conversations/" + id + "/messages", "POST", {
         clientId: draft.clientId,
         text: draft.text,
         ...(draft.imageId ? { imageId: draft.imageId } : {}),
-      });
+      },file?undefined:{signal:AbortSignal.timeout(15000)});
       // Use the authoritative POST response immediately instead of waiting on a second GET.
       await qc.cancelQueries({queryKey:["messages",id], exact:true});
       qc.setQueryData<InfiniteData<MessagePage>>(["messages",id], old => {
@@ -323,12 +325,20 @@ export function DirectThread({
       setFile(null);
       lastTyped.current = 0;
       if (inputRef.current) inputRef.current.value = "";
-      await Promise.all([
+      // Release the composer as soon as the POST has succeeded; background
+      // reconciliation must not block the next message.
+      void Promise.all([
         qc.invalidateQueries({ queryKey: ["messages", id] }),
         qc.invalidateQueries({ queryKey: ["conversations"] }),
-      ]);
+      ]).catch(()=>{});
     } catch (e) {
-      setError(err(e));
+      const uncertain=isTransientApiError(e)||(e instanceof DOMException&&["AbortError","TimeoutError"].includes(e.name));
+      if(!file&&offlineEnabled(user.id)&&uncertain){
+        try{
+          await enqueueText(user.id,id,draft.clientId,draft.text);
+          pending.current=null;setText("");lastTyped.current=0;
+        }catch(storageError){setError(err(storageError));}
+      }else setError(err(e));
     } finally {
       setSending(null);
       setBusy(false);

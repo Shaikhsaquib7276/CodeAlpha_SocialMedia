@@ -207,6 +207,17 @@ try {
   await p.locator(".cl-thread").getByText("Queued browser test",{exact:true}).waitFor({timeout:30000});
   const synced=await a.api("GET","/conversations/"+conversation.id+"/messages");
   assert.equal(synced.items.filter(m=>m.text==="Queued browser test").length,1);
+  // With offline storage enabled, an ONLINE message uses the direct POST.
+  await p.getByRole("textbox",{name:"Message",exact:true}).fill("Online fast path");
+  const onlineStarted=performance.now();
+  const [onlineResponse]=await Promise.all([
+    p.waitForResponse(r=>r.url().endsWith("/conversations/"+conversation.id+"/messages")&&r.request().method()==="POST"&&r.ok()),
+    p.getByRole("button",{name:"Send message",exact:true}).click()
+  ]);
+  assert.equal(onlineResponse.status(),201);
+  await p.locator(".cl-thread").getByText("Online fast path",{exact:true}).waitFor();
+  assert.equal((await a.api("GET","/conversations/"+conversation.id+"/messages")).items.filter(m=>m.text==="Online fast path").length,1);
+  console.log("Online direct send with offline storage enabled (local CI ms):",Math.round(performance.now()-onlineStarted));
   await p.goto(origin+"/messages/"+conversation.id);
   await p.getByRole("button",{name:"Preview Chat image"}).click();
   await p.locator("dialog[open]").waitFor();

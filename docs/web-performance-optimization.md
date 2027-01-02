@@ -36,3 +36,9 @@ Remaining: actual browser profiling/benchmarks, database indexes and backend pro
 - Single-post/media entitlement checks now query only the target author relationship, reducing overhead on every image/video request. Additional covering indexes for public authors and viewer reactions.
 - Local HLS generation now uses a single bounded in-process worker after successful MP4 upload, with readiness recorded on the asset. It is optional and not a durable job queue; old clips and work lost on restart fall back to MP4. Do not enable local HLS on ephemeral storage without accepting that limitation.
 - Performance load and browser tests run independently after a successful build, so an unrelated legacy API regression cannot suppress measurements.
+
+### Playback/chat hotfix
+- Reported production symptoms: video fails to play and messages/chats feel slow. Live authenticated requests and Render logs are not available from the GitHub connection, so the exact production cause remains unconfirmed.
+- Standard posts restore direct authenticated MP4 playback. Adaptive reels retain bounded fallback on fatal errors and startup/buffering stalls. Original MP4 must still exist and be reachable; HLS stays optional.
+- Online text messages use a direct idempotent POST even with offline storage enabled, unless there is an existing pending message in that conversation. On a transient failure the same UUID is persisted for retry. The composer no longer waits for background query invalidation. Offline worker retains events arriving while a flush is running.
+- CI starts/stops the actual Node child instead of the npm wrapper. Browser regression adds an online send check with offline storage enabled. No Render settings, Android files, or production data changed.

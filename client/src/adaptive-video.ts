@@ -1,18 +1,30 @@
 import {useEffect,useRef,type RefObject} from "react";
 import type Hls from "hls.js";
-// Keep HLS out of the initial bundle. All playlists/segments use authorized same-origin APIs.
+// A stalled manifest or unsupported adaptive stream must not leave a blank player.
 export function useVideoSource(ref:RefObject<HTMLVideoElement>,id:string,hasHls:boolean,mode:"active"|"preload"|"off",autoplay:boolean){
   const auto=useRef(autoplay);auto.current=autoplay;
   useEffect(()=>{
     const video=ref.current;if(!video)return;
     const mp4="/api/v1/posts/"+id+"/video",manifest=mp4+"/hls";
-    let closed=false,engine:Hls|undefined,fellBack=false;
-    const play=()=>{if(auto.current&&document.visibilityState==="visible")void video.play().catch(()=>{});};
+    let closed=false,engine:Hls|undefined,fellBack=false,requested=false,timer:ReturnType<typeof setTimeout>|undefined;
+    const clear=()=>{if(timer!==undefined)clearTimeout(timer);timer=undefined;};
+    const play=()=>{if((auto.current||requested)&&document.visibilityState==="visible")void video.play().catch(()=>{});};
     const plain=()=>{if(closed)return;if(video.getAttribute("src")!==mp4){video.src=mp4;video.load();}play();};
-    const fallback=()=>{if(closed||fellBack)return;fellBack=true;engine?.destroy();engine=undefined;plain();};
+    const fallback=()=>{if(closed||fellBack)return;fellBack=true;clear();engine?.destroy();engine=undefined;plain();};
+    const arm=()=>{if(closed||fellBack||timer!==undefined||(!auto.current&&!requested))return;timer=setTimeout(fallback,6000);};
+    const onPlay=()=>{requested=true;if(video.readyState<3)arm();};
+    const onPause=()=>{requested=false;clear();};
+    const onWaiting=()=>{if(!video.paused){requested=true;arm();}};
+    const onPlaying=()=>clear();
     if(mode==="off"){video.pause();video.removeAttribute("src");video.load();return;}
+    // Preserve a preloaded MP4 when it becomes the active reel.
     if(!hasHls||mode==="preload"){plain();return;}
     video.addEventListener("error",fallback);
+    video.addEventListener("play",onPlay);
+    video.addEventListener("pause",onPause);
+    video.addEventListener("waiting",onWaiting);
+    video.addEventListener("playing",onPlaying);
+    arm();
     if(video.canPlayType("application/vnd.apple.mpegurl")){
       video.src=manifest;video.load();play();
     }else{
@@ -25,6 +37,6 @@ export function useVideoSource(ref:RefObject<HTMLVideoElement>,id:string,hasHls:
         engine.attachMedia(video);engine.loadSource(manifest);
       }).catch(fallback);
     }
-    return()=>{closed=true;video.removeEventListener("error",fallback);engine?.destroy();video.pause();video.removeAttribute("src");video.load();};
+    return()=>{closed=true;clear();video.removeEventListener("error",fallback);video.removeEventListener("play",onPlay);video.removeEventListener("pause",onPause);video.removeEventListener("waiting",onWaiting);video.removeEventListener("playing",onPlaying);engine?.destroy();video.pause();video.removeAttribute("src");video.load();};
   },[ref,id,hasHls,mode]);
 }

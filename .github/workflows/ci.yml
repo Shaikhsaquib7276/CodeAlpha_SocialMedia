@@ -1,7 +1,7 @@
 name: ConnectLoop CI
 on:
   push:
-    branches: [main, feat/web-performance-optimization]
+    branches: [main, feat/web-performance-optimization, fix/web-playback-chat-latency]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -46,9 +46,9 @@ jobs:
       - name: API integration smoke
         shell: bash
         run: |
-          npm run start > /tmp/connectloop-api.log 2>&1 &
+          node server/dist/index.js > /tmp/connectloop-api.log 2>&1 &
           server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/connectloop-api.log' EXIT
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; cat /tmp/connectloop-api.log' EXIT
           for i in {1..45}; do
             if curl -fsS http://127.0.0.1:4000/api/health; then break; fi
             sleep 1
@@ -59,9 +59,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
-          npm run start > /tmp/connectloop-perf.log 2>&1 &
+          node server/dist/index.js > /tmp/connectloop-perf.log 2>&1 &
           server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/connectloop-perf.log' EXIT
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; cat /tmp/connectloop-perf.log' EXIT
           for i in {1..45}; do
             if curl -fsS http://127.0.0.1:4000/api/health; then break; fi
             sleep 1
