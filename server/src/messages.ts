@@ -104,25 +104,33 @@ messageRouter.get(
         .sort({ _id: -1 })
         .limit(51)
         .lean();
-    const items = [];
-    for (const c of rows.slice(0, 50)) {
-      const other = c.members.find((m) => String(m) !== String(viewer));
-      if (!other || !(await eligible(viewer, other))) continue;
-      const [u,latest,receipt] = await Promise.all([
-        User.findOne({ _id: other, status: "active" }),
-        Message.findOne({conversationId:c._id}).sort({_id:-1}).select("text imageId senderId deletedAt createdAt").lean(),
-        DirectReceipt.findOne({conversationId:c._id,userId:viewer}).select("lastReadId lastSeenId").lean()
-      ]);
-      if(!u)continue;
-      // Private seen state clears the inbox without disclosing read receipts.
-      const seen=[receipt?.lastSeenId,receipt?.lastReadId].filter(Boolean).sort((a,b)=>String(a).localeCompare(String(b))).at(-1);
-      const unread=await Message.countDocuments({conversationId:c._id,senderId:other,deletedAt:{$exists:false},
-        ...(seen?{_id:{$gt:seen}}:{})});
-      items.push({
-        id:String(c._id),other:safeUser(u),updatedAt:c.updatedAt,unread,
-        latest:latest?{text:latest.deletedAt?"Message removed":(latest.text??"").slice(0,160),
-          hasImage:!latest.deletedAt&&!!latest.imageId,mine:String(latest.senderId)===String(viewer),createdAt:latest.createdAt}:null
-      });
+    // Batch contact/receipt authorization reads and bound concurrent per-chat lookups.
+    const page=rows.slice(0,50);
+    const peerIds=page.flatMap(c=>c.members.filter(m=>String(m)!==String(viewer)));
+    const [users,blocks,receipts]=await Promise.all([
+      User.find({_id:{$in:[viewer,...peerIds]},status:"active"}).lean(),
+      Block.find({$or:[{blockerId:viewer,blockedId:{$in:peerIds}},{blockedId:viewer,blockerId:{$in:peerIds}}]}).lean(),
+      DirectReceipt.find({conversationId:{$in:page.map(c=>c._id)},userId:viewer}).lean()
+    ]);
+    const usersById=new Map(users.map(u=>[String(u._id),u]));
+    const blocked=new Set(blocks.map(b=>String(String(b.blockerId)===String(viewer)?b.blockedId:b.blockerId)));
+    const seenByChat=new Map(receipts.map(r=>[String(r.conversationId),r]));
+    const items=[];
+    for(let offset=0;offset<page.length;offset+=6){
+      const batch=await Promise.all(page.slice(offset,offset+6).map(async c=>{
+        const other=c.members.find(m=>String(m)!==String(viewer));
+        const u=other?usersById.get(String(other)):undefined;
+        if(!other||!u||!mayMessage({member:true,active:usersById.has(String(viewer)),blocked:blocked.has(String(other))}))return null;
+        const receipt=seenByChat.get(String(c._id));
+        const seen=[receipt?.lastSeenId,receipt?.lastReadId].filter(Boolean).sort((a,b)=>String(a).localeCompare(String(b))).at(-1);
+        const [latest,unread]=await Promise.all([
+          Message.findOne({conversationId:c._id}).sort({_id:-1}).select("text imageId senderId deletedAt createdAt").lean(),
+          Message.countDocuments({conversationId:c._id,senderId:other,deletedAt:{$exists:false},...(seen?{_id:{$gt:seen}}:{})})
+        ]);
+        return {id:String(c._id),other:safeUser(u),updatedAt:c.updatedAt,unread,
+          latest:latest?{text:latest.deletedAt?"Message removed":(latest.text??"").slice(0,160),hasImage:!latest.deletedAt&&!!latest.imageId,mine:String(latest.senderId)===String(viewer),createdAt:latest.createdAt}:null};
+      }));
+      for(const item of batch)if(item)items.push(item);
     }
     res.json({
       items,

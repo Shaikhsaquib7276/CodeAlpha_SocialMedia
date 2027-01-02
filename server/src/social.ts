@@ -16,6 +16,8 @@ import { notify } from "./notifications.js";
 import { canView } from "./policy.mjs";
 import { normalizeInterests } from "./phase9-policy.mjs";
 import type { Types } from "mongoose";
+import { postCounts, invalidatePostCounts } from "./post-count-cache.js";
+import { config } from "./config.js";
 export const social = Router();
 social.use(auth);
 const ids = (rows: any[], key: string) => rows.map((r) => r[key]);
@@ -36,9 +38,11 @@ export async function graph(viewer: Types.ObjectId) {
 export async function visiblePost(id: Types.ObjectId, viewer: Types.ObjectId) {
   const post = await Post.findById(id).lean();
   if (!post) throw new HttpError(404, "Post unavailable.");
-  const [author, g] = await Promise.all([
-    User.findOne({ _id: post.authorId, status: "active" }).lean(),
-    graph(viewer),
+  // Single-post/media authorization needs only the relationship with this author.
+  const [author, following, blocked] = await Promise.all([
+    User.findOne({ _id: post.authorId, status: "active" }).select("privateAccount").lean(),
+    Follow.exists({followerId:viewer,followingId:post.authorId,status:"accepted"}),
+    Block.exists({$or:[{blockerId:viewer,blockedId:post.authorId},{blockerId:post.authorId,blockedId:viewer}]}),
   ]);
   if (
     !author ||
@@ -47,8 +51,8 @@ export async function visiblePost(id: Types.ObjectId, viewer: Types.ObjectId) {
       author: String(post.authorId),
       visibility: post.visibility,
       privateAccount: author.privateAccount,
-      following: g.following.some((x) => String(x) === String(post.authorId)),
-      blocked: g.blocked.some((x) => String(x) === String(post.authorId)),
+      following: !!following,
+      blocked: !!blocked,
       status: post.status ?? "removed",
     })
   )
@@ -56,25 +60,26 @@ export async function visiblePost(id: Types.ObjectId, viewer: Types.ObjectId) {
   return post;
 }
 export async function decorate(posts: any[], viewer: Types.ObjectId) {
+  if (!posts.length) return [];
   const postIds = posts.map((p) => p._id);
-  const [authors, likes, comments, mine, saved] = await Promise.all([
+  const videoIds=posts.flatMap(p=>p.videoId?[p.videoId]:[]);
+  const [authors, counts, mine, saved, ready] = await Promise.all([
     User.find({
       _id: { $in: posts.map((p) => p.authorId) },
       status: "active",
     }).lean(),
-    Reaction.aggregate([
-      { $match: { postId: { $in: postIds } } },
-      { $group: { _id: "$postId", count: { $sum: 1 } } },
-    ]),
-    Comment.aggregate([
-      { $match: { postId: { $in: postIds } } },
-      { $group: { _id: "$postId", count: { $sum: 1 } } },
-    ]),
-    Reaction.find({ userId: viewer, postId: { $in: postIds } }).lean(),
-    Bookmark.find({ userId: viewer, postId: { $in: postIds } }).lean(),
+    postCounts(postIds),
+    Reaction.find({ userId: viewer, postId: { $in: postIds } }).select("postId").lean(),
+    Bookmark.find({ userId: viewer, postId: { $in: postIds } }).select("postId").lean(),
+    config.HLS_ENABLED==="1"&&config.MEDIA_STORAGE==="local"&&videoIds.length
+      ?VideoAsset.find({_id:{$in:videoIds},hlsReady:true}).select("_id").lean():Promise.resolve([]),
   ]);
+  const byAuthor = new Map(authors.map(a=>[String(a._id),a]));
+  const liked = new Set(mine.map(m=>String(m.postId)));
+  const bookmarked = new Set(saved.map(m=>String(m.postId)));
+  const hlsReady=new Set(ready.map(v=>String(v._id)));
   return posts.flatMap((p) => {
-    const author = authors.find((a) => String(a._id) === String(p.authorId));
+    const author = byAuthor.get(String(p.authorId));
     return author
       ? [
           {
@@ -83,15 +88,15 @@ export async function decorate(posts: any[], viewer: Types.ObjectId) {
             text: p.text,
             mediaIds: (p.mediaIds ?? []).map(String),
             hasVideo: !!p.videoId,
+            hasHls: !!p.videoId && config.HLS_ENABLED === "1" &&
+              (config.MEDIA_STORAGE==="cloudinary"||hlsReady.has(String(p.videoId))),
             hashtags: p.hashtags ?? [],
             visibility: p.visibility,
             createdAt: p.createdAt,
-            likes:
-              likes.find((l) => String(l._id) === String(p._id))?.count ?? 0,
-            comments:
-              comments.find((l) => String(l._id) === String(p._id))?.count ?? 0,
-            liked: mine.some((l) => String(l.postId) === String(p._id)),
-            saved: saved.some((l) => String(l.postId) === String(p._id)),
+            likes: counts.get(String(p._id))?.likes ?? 0,
+            comments: counts.get(String(p._id))?.comments ?? 0,
+            liked: liked.has(String(p._id)),
+            saved: bookmarked.has(String(p._id)),
           },
         ]
       : [];
@@ -421,6 +426,7 @@ for (const path of ["likes", "bookmarks"] as const) {
       } catch (e: any) {
         if (e.code !== 11000) throw e;
       }
+      if(path === "likes") await invalidatePostCounts(postId);
       res.status(204).end();
     }),
   );
@@ -428,8 +434,10 @@ for (const path of ["likes", "bookmarks"] as const) {
     `/posts/:id/${path}`,
     wrap(async (req, res) => {
       const filter = { postId: oid(req.params.id), userId: me(req) };
-      if (path === "likes") await Reaction.deleteOne(filter);
-      else await Bookmark.deleteOne(filter);
+      if (path === "likes") {
+        await Reaction.deleteOne(filter);
+        await invalidatePostCounts(filter.postId);
+      } else await Bookmark.deleteOne(filter);
       res.status(204).end();
     }),
   );
@@ -487,6 +495,7 @@ social.post(
       .strict()
       .parse(req.body);
     const c = await Comment.create({ postId, authorId: viewer, text });
+    await invalidatePostCounts(postId);
     await notify({
       recipientId: post.authorId,
       actorId: viewer,
@@ -509,6 +518,7 @@ social.delete(
     )
       throw new HttpError(404, "Comment unavailable.");
     await c.deleteOne();
+    await invalidatePostCounts(c.postId);
     res.status(204).end();
   }),
 );

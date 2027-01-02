@@ -47,7 +47,7 @@ try {
   assert.ok(relayReady,"CI TURN relay started");
   server=spawn(process.execPath,["server/dist/index.js"],{
     env:{...process.env,NODE_ENV:"production",PORT:String(upstreamPort),TRUST_PROXY:"1",
-      APP_ORIGIN:origin,MEDIA_STORAGE:"local",MEDIA_DIR:path.join(work,"media"),
+      APP_ORIGIN:origin,MEDIA_STORAGE:"local",MEDIA_DIR:path.join(work,"media"),HLS_ENABLED:"1",
       CALL_TURN_URL:"turn:"+address+":"+turnPort+"?transport=udp",CALL_TURN_USERNAME:turnUser,CALL_TURN_CREDENTIAL:turnPassword},
     stdio:"inherit"
   });
@@ -113,11 +113,35 @@ try {
   const clip=execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-f","lavfi","-i","color=c=blue:s=128x96:r=15","-t","4","-c:v","libx264","-pix_fmt","yuv420p","-movflags","frag_keyframe+empty_moov","-f","mp4","pipe:1"],{maxBuffer:2*1024*1024,timeout:15000});
   const asset=await a.api("POST","/videos",clip,201,{"Content-Type":"video/mp4"});
   const post=await a.api("POST","/posts",{text:"Browser video",visibility:"only-me",videoId:asset.id},201);
+  const hlsUrl=origin+"/api/v1/posts/"+post.id+"/video/hls";
+  let master;
+  for(let i=0;i<60;i++){
+    master=await a.ctx.request.get(hlsUrl);
+    if(master.status()===200)break;
+    await master.dispose();await new Promise(r=>setTimeout(r,500));
+  }
+  assert.equal(master?.status(),200,"Background HLS should finish for the tiny CI fixture.");
+  const masterText=await master.text();assert.ok(masterText.includes("BANDWIDTH=500000")&&masterText.includes("BANDWIDTH=1550000"));
+  const variant=await a.ctx.request.get(hlsUrl+"?part=low.m3u8");assert.equal(variant.status(),200);
+  assert.match(await variant.text(),/\?part=low-000\.ts/);
+  const segment=await a.ctx.request.get(hlsUrl+"?part=low-000.ts");assert.equal(segment.status(),200);assert.ok((await segment.body()).length>0);
+  assert.equal((await b.ctx.request.get(hlsUrl)).status(),404);
+  assert.equal((await a.ctx.request.get(hlsUrl+"?part=..%2Fsecret")).status(),404);
+  console.log("Two local adaptive renditions, segment delivery and access checks passed.");
   const p=await a.ctx.newPage();
+  const navigationStart=performance.now();
   await p.goto(origin+"/posts/"+post.id);
   const player=p.locator("video[aria-label^='Short video by']");
   await player.waitFor();
+  console.log("PERF browser",JSON.stringify(await p.evaluate(elapsed=>({
+    firstVideoVisibleMs:Math.round(elapsed),
+    navigationMs:Math.round(performance.getEntriesByType("navigation")[0]?.duration??0),
+    resourceCount:performance.getEntriesByType("resource").length,
+    transferBytes:performance.getEntriesByType("resource").reduce((sum,r)=>sum+(r.transferSize??0),0),
+    domNodes:document.querySelectorAll("*").length
+  }),performance.now()-navigationStart)));
   await player.scrollIntoViewIfNeeded();
+  await p.waitForFunction(()=>{const v=document.querySelector("video[aria-label^='Short video by']");return v&&v.readyState>=1;},{},{timeout:30000});
   await player.evaluate(async v=>{v.muted=true;await v.play();});
   await p.waitForFunction(()=>document.querySelector("video[aria-label^='Short video by']")?.currentTime>0.2,{},{timeout:30000});
   await player.evaluate(v=>{v.pause();v.currentTime=2;});
@@ -167,6 +191,22 @@ try {
   const conversation=await a.api("POST","/conversations",{userId:b.user.id});
   const shared=origin+"/posts/"+photoPost.id;
   await a.api("POST","/conversations/"+conversation.id+"/messages",{clientId:crypto.randomUUID(),text:shared,imageId:picture.id},201);
+  // Exercise durable text outbox in a real browser with a disconnected network.
+  await p.goto(origin+"/settings");
+  await p.getByLabel("Keep recent pages and queued text messages on this device").click();
+  await p.waitForFunction(id=>localStorage.getItem("cl-offline-v1:"+id)==="1",a.user.id);
+  await p.goto(origin+"/messages/"+conversation.id);
+  await p.getByRole("textbox",{name:"Message",exact:true}).waitFor();
+  await p.getByText(shared,{exact:true}).waitFor();
+  await a.ctx.setOffline(true);
+  await p.getByRole("textbox",{name:"Message",exact:true}).fill("Queued browser test");
+  await p.getByRole("button",{name:"Send message",exact:true}).click();
+  await p.getByText("Queued · waiting to send",{exact:true}).waitFor();
+  await a.ctx.setOffline(false);
+  await p.waitForFunction(()=>!document.body.textContent.includes("Queued · waiting to send"),{},{timeout:45000});
+  await p.locator(".cl-thread").getByText("Queued browser test",{exact:true}).waitFor({timeout:30000});
+  const synced=await a.api("GET","/conversations/"+conversation.id+"/messages");
+  assert.equal(synced.items.filter(m=>m.text==="Queued browser test").length,1);
   await p.goto(origin+"/messages/"+conversation.id);
   await p.getByRole("button",{name:"Preview Chat image"}).click();
   await p.locator("dialog[open]").waitFor();

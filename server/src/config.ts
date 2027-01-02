@@ -43,6 +43,10 @@ export const config = z
     SMTP_URL: z.string().optional(),
     MAIL_FROM: z.string().optional(),
     MEDIA_DIR: z.string().default("./data/media"),
+    HLS_ENABLED: z.enum(["0","1"]).default("0"),
+    REDIS_REST_URL: z.string().url().optional(),
+    REDIS_REST_TOKEN: z.string().min(1).optional(),
+    REDIS_CACHE_NAMESPACE: z.string().regex(/^[a-zA-Z0-9:_-]{1,80}$/).default("connectloop"),
     MEDIA_STORAGE: z.enum(["local", "cloudinary"]).default("local"),
     CLOUDINARY_CLOUD_NAME: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
     CLOUDINARY_API_KEY: z.string().min(1).optional(),
@@ -70,4 +74,6 @@ export const config = z
     "Set TURN URL with either a coturn shared secret or a managed username and credential",
   )
   .refine(v => v.MEDIA_STORAGE !== "cloudinary" || !!(v.CLOUDINARY_CLOUD_NAME && v.CLOUDINARY_API_KEY && v.CLOUDINARY_API_SECRET), "Cloudinary storage requires all three credentials")
+  .refine(v => !!v.REDIS_REST_URL === !!v.REDIS_REST_TOKEN &&
+    (!v.REDIS_REST_URL || new URL(v.REDIS_REST_URL).protocol === "https:"), "Set an HTTPS Redis REST URL and token together")
   .parse(environment);

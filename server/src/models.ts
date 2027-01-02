@@ -46,6 +46,8 @@ const postSchema = new Schema(
 );
 postSchema.index({ authorId: 1, createdAt: -1, _id: -1 });
 postSchema.index({ createdAt: -1, _id: -1 });
+postSchema.index({ status: 1, createdAt: -1, _id: -1 });
+postSchema.index({ authorId: 1, status: 1, createdAt: -1, _id: -1 });
 postSchema.index({ text: "text" });
 postSchema.index({ videoId: 1, createdAt: -1, _id: -1 }, { sparse: true });
 const followSchema = new Schema(
@@ -58,6 +60,7 @@ const followSchema = new Schema(
 );
 followSchema.index({ followerId: 1, followingId: 1 }, { unique: true });
 followSchema.index({ followingId: 1, status: 1 });
+followSchema.index({ followerId: 1, status: 1, followingId: 1 });
 const blockSchema = new Schema(
   { blockerId: ref, blockedId: ref },
   { timestamps: true },
@@ -73,17 +76,20 @@ const commentSchema = new Schema(
   { timestamps: true },
 );
 commentSchema.index({ postId: 1, createdAt: -1, _id: -1 });
+commentSchema.index({ postId: 1, _id: -1 });
 const reactionSchema = new Schema(
   { postId: ref, userId: ref },
   { timestamps: true },
 );
 reactionSchema.index({ postId: 1, userId: 1 }, { unique: true });
 reactionSchema.index({ userId: 1 });
+reactionSchema.index({ userId: 1, postId: 1 });
 const bookmarkSchema = new Schema(
   { postId: ref, userId: ref },
   { timestamps: true },
 );
 bookmarkSchema.index({ userId: 1, postId: 1 }, { unique: true });
+userSchema.index({ status: 1, privateAccount: 1, _id: 1 });
 userSchema.index({ resetDigest: 1 }, { sparse: true });
 userSchema.index({ verifyDigest: 1 }, { sparse: true });
 postSchema.index({ hashtags: 1, createdAt: -1, _id: -1 });
@@ -125,6 +131,7 @@ const messageSchema = new Schema(
   { timestamps: true },
 );
 messageSchema.index({ conversationId: 1, _id: -1 });
+messageSchema.index({ conversationId: 1, senderId: 1, _id: -1 });
 messageSchema.index(
   { conversationId: 1, senderId: 1, clientId: 1 },
   { unique: true },
@@ -145,6 +152,7 @@ const notificationSchema = new Schema(
   { timestamps: true },
 );
 notificationSchema.index({ recipientId: 1, _id: -1 });
+notificationSchema.index({ recipientId: 1, read: 1 });
 export const Media = mongoose.model("Media", mediaSchema),
   Conversation = mongoose.model("Conversation", conversationSchema),
   Message = mongoose.model("Message", messageSchema),
@@ -184,6 +192,7 @@ const videoAssetSchema = new Schema(
     size: { type: Number, required: true },
     width: { type: Number, required: true },
     height: { type: Number, required: true },
+    hlsReady: {type:Boolean,default:false},
   },
   { timestamps: true },
 );

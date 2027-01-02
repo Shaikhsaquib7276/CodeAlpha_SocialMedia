@@ -2,6 +2,7 @@ import {ChatPushMute} from "./push";
 import {AvatarPhoto} from "./phase5";
 import { useEffect, useState } from "react";
 import { DirectThread } from "./direct-thread";
+import {useCachedFirstPage} from "./offline-ui";
 import { ArrowLeft, Phone, Video, Bell, Heart, MessageCircle, UserPlus, AtSign, Check, CheckCheck, ChevronRight, Search, Plus } from "lucide-react";
 import {
   useQuery,
@@ -10,7 +11,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
-import { api, currentToken, setToken, type User, type Page } from "./api";
+import { api, isTransientApiError, currentToken, setToken, type User, type Page } from "./api";
 const err = (e: unknown) =>
   e instanceof Error ? e.message : "Something went wrong.";
 export function useRealtime(userId: string) {
@@ -38,19 +39,18 @@ export function useRealtime(userId: string) {
     });
     socket.on("disconnect", () => setConnected(false));
     socket.on("connect_error", () => setConnected(false));
+    // Coalesce bursts of generic refresh events; call-specific events stay immediate.
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     socket.on("refresh", () => {
-      for (const key of [
-        "conversations",
-        "pushUnread",
-        "messages",
-        "notifications",
-        "calls",
-        "groups",
-        "groupMessages",
-      ])
-        void client.invalidateQueries({ queryKey: [key] });
+      if (refreshTimer !== undefined) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        const keys = new Set(["conversations", "pushUnread", "messages", "notifications", "calls", "groups", "groupMessages"]);
+        void client.invalidateQueries({ predicate: q => keys.has(String(q.queryKey[0])) });
+      }, 120);
     });
     return () => {
+      if (refreshTimer !== undefined) clearTimeout(refreshTimer);
       socket.disconnect();
     };
   }, [userId, client]);
@@ -243,14 +243,15 @@ export function StartMessage({ id }: { id: string }) {
 export function Messages({user,connected}:{user:User;connected:boolean}){
  const {id}=useParams();
  const [search,setSearch]=useState("");
+ useCachedFirstPage<Page<Conversation>>(user.id,["conversations"],"/conversations");
  const list=useInfiniteQuery({
-  queryKey:["conversations"],initialPageParam:"",
+  queryKey:["conversations"],initialPageParam:"",networkMode:"always",
   queryFn:({pageParam})=>api<Page<Conversation>>("/conversations"+(pageParam?"?before="+encodeURIComponent(pageParam):"")),
   getNextPageParam:p=>p.nextCursor??undefined,refetchInterval:connected?false:15000
  });
- const all=list.data?.pages.flatMap(p=>p.items)??[];
+ const all=list.isError&&!isTransientApiError(list.error)?[]:list.data?.pages.flatMap(p=>p.items)??[];
  const selected=all.find(c=>c.id===id);
- const detail=useQuery({queryKey:["conversationDetail",id],queryFn:()=>api<Conversation>("/conversations/"+id),enabled:!!id&&!selected,retry:false});
+ const detail=useQuery({queryKey:["conversationDetail",id],queryFn:()=>api<Conversation>("/conversations/"+id),enabled:!!id&&!selected,retry:false,networkMode:"always"});
  const peer=selected?.other??detail.data?.other;
  const needle=search.trim().toLowerCase();
  const filtered=all.filter(c=>!needle||[c.other.displayName,c.other.username].some(v=>v.toLowerCase().includes(needle))).sort((a,b)=>new Date(b.updatedAt).getTime()-new Date(a.updatedAt).getTime());

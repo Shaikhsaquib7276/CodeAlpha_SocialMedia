@@ -16,6 +16,7 @@ import { visiblePost } from "./social.js";
 import { config } from "./config.js";
 import { MAX_VIDEO_BYTES } from "./video-policy.mjs";
 import { transcodeVideo } from "./video-transcode.mjs";
+import { scheduleLocalHls, sendHls, removeLocalHls } from "./hls.js";
 
 export const videoRouter = Router();
 const uploadLimit = rateLimit({
@@ -79,6 +80,7 @@ async function upload(req: Request, res: Response) {
       height: result.height,
     });
     stored = true;
+    scheduleLocalHls(key);
     res
       .status(201)
       .json({
@@ -96,6 +98,7 @@ async function upload(req: Request, res: Response) {
       await Promise.allSettled([
         removeMedia("video",key),
         removeMedia("poster",key),
+        removeLocalHls(key),
       ]);
   }
 }
@@ -143,3 +146,9 @@ videoRouter.get(
     await sendMedia(req,res,"poster",String(asset._id));
   }),
 );
+
+videoRouter.get("/posts/:id/video/hls",auth,wrap(async(req,res)=>{
+  if(config.HLS_ENABLED!=="1")throw new HttpError(404,"Adaptive streaming unavailable.");
+  const asset=await assetForPost(req);
+  await sendHls(req,res,String(asset._id));
+}));

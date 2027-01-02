@@ -133,7 +133,8 @@ app.use("/api", (_req, res) =>
 );
 if (production) {
   const root = fileURLToPath(new URL("../../client/dist/", import.meta.url));
-  app.use(express.static(root,{setHeaders:(res,file)=>{if(file.endsWith("index.html")||file.endsWith("firebase-messaging-sw.js"))res.setHeader("Cache-Control","no-store");}}));
+  app.use(express.static(root,{setHeaders:(res,file)=>{if(file.endsWith("index.html")||file.endsWith("firebase-messaging-sw.js"))res.setHeader("Cache-Control","no-store");
+    else if(path.dirname(file)===path.join(root,"assets")&&/-[a-zA-Z0-9_-]{8,}\.[a-z0-9]+$/.test(path.basename(file)))res.setHeader("Cache-Control","public, max-age=31536000, immutable");}}));
   app.get("*", (_req, res) => res.set("Cache-Control","no-store").sendFile(path.join(root, "index.html")));
 }
 const errors: ErrorRequestHandler = (err, req, res, next) => {

@@ -19,7 +19,7 @@ export function MediaGallery({items}:{items:{src:string;alt:string}[]}){
   return <>
     <div className="cl-gallery">{items.map((item,i)=><figure key={item.src}>
       <button type="button" className="cl-image-open" aria-label={"Preview "+item.alt} onClick={()=>setIndex(i)}>
-        <img src={item.src} alt={item.alt} loading="lazy"/><span className="cl-image-expand"><Maximize2 size={16}/></span>
+        <img src={item.src} alt={item.alt} loading="lazy" decoding="async"/><span className="cl-image-expand"><Maximize2 size={16}/></span>
       </button><DownloadMedia src={item.src} label="Save image"/>
     </figure>)}</div>
     <dialog ref={dialog} className="cl-image-dialog" onClose={()=>setIndex(null)} onClick={e=>{if(e.target===e.currentTarget)setIndex(null);}}>

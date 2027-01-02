@@ -1,10 +1,14 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useInfiniteQuery,
   useQuery,
   useQueryClient,
+  type InfiniteData,
 } from "@tanstack/react-query";
-import { api, uploadImage, type User, type Page } from "./api";
+import { api, isTransientApiError, uploadImage, type User, type Page } from "./api";
+import {enqueueText,offlineEnabled,removeOutbox,updateOutbox} from "./offline-store";
+import {useCachedFirstPage,useQueuedMessages} from "./offline-ui";
+import {WindowedItem,useWindowing} from "./windowed-item";
 import "./phase6.css";
 import { MediaGallery, LinkedText } from "./media-ui";
 import { Paperclip, Send, Check, CheckCheck, Pencil, Trash2, ShieldCheck, ArrowDown, Image, X } from "lucide-react";
@@ -22,7 +26,7 @@ type Message = {
 };
 type MessagePage = Page<Message> & { ownLastReadId: string | null; ownLastSeenId?: string | null };
 type Activity = { active: boolean; typing: boolean };
-function Bubble({ m, user, id }: { m: Message; user: User; id: string }) {
+const Bubble = memo(function Bubble({ m, user, id }: { m: Message; user: User; id: string }) {
   const qc = useQueryClient(),
     [editing, setEditing] = useState(false),
     [draft, setDraft] = useState(m.text),
@@ -136,7 +140,7 @@ function Bubble({ m, user, id }: { m: Message; user: User; id: string }) {
       )}
     </div>
   );
-}
+});
 export function DirectThread({
   user,
   id,
@@ -153,7 +157,8 @@ export function DirectThread({
     [error, setError] = useState(""),
     [share, setShare] = useState(false),
     [activityError, setActivityError] = useState(""),
-    [atBottom,setAtBottom]=useState(true);
+    [atBottom,setAtBottom]=useState(true),
+    [sending,setSending]=useState<{text:string;hasImage:boolean}|null>(null);
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const el=composerRef.current;if(el){el.style.height="0px";el.style.height=Math.min(112,Math.max(42,el.scrollHeight))+"px";}},[text]);
   const inputRef = useRef<HTMLInputElement>(null),
@@ -169,15 +174,19 @@ export function DirectThread({
       file: File | null;
       imageId?: string;
     } | null>(null);
+  const windowing=useWindowing(),queued=useQueuedMessages(user.id,id);
+  useCachedFirstPage<MessagePage>(user.id,["messages",id],"/conversations/"+id+"/messages");
   const q = useInfiniteQuery({
     queryKey: ["messages", id],
+    networkMode:"always",
     initialPageParam: "",
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       api<MessagePage>(
         "/conversations/" +
           id +
           "/messages" +
           (pageParam ? "?before=" + encodeURIComponent(pageParam) : ""),
+        "GET", undefined, { signal },
       ),
     getNextPageParam: (p) => p.nextCursor ?? undefined,
     refetchInterval: connected ? false : 10000,
@@ -216,7 +225,7 @@ export function DirectThread({
       }).catch(() => {});
     };
   }, [id, share, q.isError]);
-  const ordered = q.data?.pages.flatMap(p=>p.items).reverse() ?? [];
+  const ordered = useMemo(() => q.data?.pages.flatMap(p=>p.items).reverse() ?? [], [q.data]);
   const newestId = ordered.at(-1)?.id ?? "";
   const oldestId = ordered[0]?.id ?? "";
   // Only scroll the message viewport, never the surrounding page. When
@@ -229,7 +238,7 @@ export function DirectThread({
     else if(oldestId!==prev.oldest && newestId===prev.newest)
       el.scrollTop+=Math.max(0,el.scrollHeight-prev.height);
     scrollSnapshot.current={newest:newestId,oldest:oldestId,height:el.scrollHeight};
-  },[newestId,oldestId]);
+  },[newestId,oldestId,sending,queued.length]);
   useEffect(()=>{
     const el=threadRef.current, content=threadContent.current;
     if(!el||!content||typeof ResizeObserver==="undefined")return;
@@ -286,14 +295,28 @@ export function DirectThread({
         ? pending.current
         : { clientId: crypto.randomUUID(), text: normalized, file };
     pending.current = draft;
+    pinnedBottom.current=true;
+    setAtBottom(true);
+    setSending({text:normalized,hasImage:!!file});
     try {
+      if(!file&&offlineEnabled(user.id)){
+        await enqueueText(user.id,id,draft.clientId,draft.text);
+        pending.current=null;setText("");setSending(null);lastTyped.current=0;return;
+      }
       if (file && !draft.imageId) draft.imageId = (await uploadImage(file)).id;
-      await api("/conversations/" + id + "/messages", "POST", {
+      const sent = await api<Message>("/conversations/" + id + "/messages", "POST", {
         clientId: draft.clientId,
         text: draft.text,
         ...(draft.imageId ? { imageId: draft.imageId } : {}),
       });
+      // Use the authoritative POST response immediately instead of waiting on a second GET.
+      await qc.cancelQueries({queryKey:["messages",id], exact:true});
+      qc.setQueryData<InfiniteData<MessagePage>>(["messages",id], old => {
+        if (!old || !sent?.id || old.pages.some(page=>page.items.some(m=>m.id===sent.id))) return old;
+        return {...old,pages:old.pages.map((page,i)=>i===0?{...page,items:[sent,...page.items]}:page)};
+      });
       pending.current = null;
+      setSending(null);
       pinnedBottom.current=true;
       setAtBottom(true);
       setText("");
@@ -307,6 +330,7 @@ export function DirectThread({
     } catch (e) {
       setError(err(e));
     } finally {
+      setSending(null);
       setBusy(false);
     }
   }
@@ -345,7 +369,12 @@ export function DirectThread({
           {q.hasNextPage&&<button className="cl-older-messages" disabled={q.isFetchingNextPage} onClick={()=>void q.fetchNextPage()}>Older messages</button>}
           {q.isPending&&<p>Loading…</p>}
           {q.isSuccess&&!ordered.length&&<div className="cl-chat-start"><ShieldCheck size={28}/><strong>Start a conversation</strong><span>Activity and read receipts are shared only when you choose.</span></div>}
-          {q.isError?<p className="error" role="alert">{err(q.error)}</p>:ordered.map((m,i)=>{const date=new Date(m.createdAt);const day=date.toDateString();const previous=i?new Date(ordered[i-1].createdAt).toDateString():"";return <Fragment key={m.id}>{day!==previous&&<div className="cl-chat-day">{day===new Date().toDateString()?"Today":date.toLocaleDateString([],{day:"numeric",month:"short",year:"numeric"})}</div>}<Bubble m={m} user={user} id={id}/></Fragment>;})}
+          {q.isError&&q.data&&isTransientApiError(q.error)&&<p role="status" className="small">Connection interrupted. Showing loaded messages.</p>}
+          {q.isError&&(!q.data||!isTransientApiError(q.error))?<p className="error" role="alert">{err(q.error)}</p>:ordered.map((m,i)=>{const date=new Date(m.createdAt);const day=date.toDateString();const previous=i?new Date(ordered[i-1].createdAt).toDateString():"";return <WindowedItem key={m.id} chat root={threadRef} enabled={windowing&&ordered.length>80}>{day!==previous&&<div className="cl-chat-day">{day===new Date().toDateString()?"Today":date.toLocaleDateString([],{day:"numeric",month:"short",year:"numeric"})}</div>}<Bubble m={m} user={user} id={id}/></WindowedItem>;})}
+          {queued.map(item=><div key={item.clientId} className="cl-bubble cl6-bubble mine" role="status"><p><LinkedText text={item.text}/></p><div className="cl-msg-meta"><small>{item.failure?"Not sent: "+item.failure:"Queued · waiting to send"}</small></div>
+            {item.failure&&<button className="link" onClick={()=>void updateOutbox(user.id,{...item,failure:undefined,nextAt:0,attempts:0}).catch(e=>setError(err(e)))}>Retry</button>}
+            <button className="link" onClick={()=>{if(confirm("Remove the queued copy? If already submitted, it may still be delivered."))void removeOutbox(user.id,item.clientId).catch(e=>setError(err(e)));}}>Remove queued copy</button></div>)}
+          {sending&&<div className="cl-bubble cl6-bubble mine" role="status">{sending.hasImage&&<p className="small">Sending image…</p>}{sending.text&&<p><LinkedText text={sending.text}/></p>}<div className="cl-msg-meta"><small>Sending…</small></div></div>}
         </div>
       </div>{!atBottom&&<button type="button" className="cl-chat-jump" title="Jump to latest message" aria-label="Jump to latest message" onClick={()=>{const el=threadRef.current;if(el){pinnedBottom.current=true;el.scrollTop=el.scrollHeight;setAtBottom(true);}}}><ArrowDown size={19}/></button>}</div>
       <div className="cl-chat-bottom">
@@ -419,7 +448,7 @@ export function DirectThread({
         )}
         <button
           className="primary"
-          disabled={busy || q.isError || (!text.trim() && !file)}
+          disabled={busy || (q.isError&&(!isTransientApiError(q.error)||!offlineEnabled(user.id)||!!file)) || (!text.trim() && !file)}
         >
           <Send size={20}/><span className="cl-sr">{busy ? "Sending…" : "Send message"}</span>
         </button>
