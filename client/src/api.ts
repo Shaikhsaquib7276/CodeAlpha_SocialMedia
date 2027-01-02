@@ -1,4 +1,4 @@
-import {canCachePage,markSavedContent,offlineEnabled,offlineOwner,readOfflinePage,saveOfflinePage} from "./offline-store";
+import {canCachePage,deleteOfflinePage,markSavedContent,offlineEnabled,offlineOwner,purgeOffline,readOfflinePage,saveOfflinePage,setOfflineOwner} from "./offline-store";
 import {compressImage} from "./image-compression";
 export type User = {
   id: string;
@@ -114,7 +114,15 @@ export async function api<T>(
   return data as T;
   } catch (error) {
     if (options?.signal?.aborted) throw error;
-    if(error instanceof ApiError&&[401,403,404].includes(error.status)){markSavedContent(path,false);throw error;}
+    if(error instanceof ApiError&&[401,403,404].includes(error.status)){
+      markSavedContent(path,false);
+      if(owner&&offlineOwner()===owner&&error.status===401&&!path.startsWith("/auth/")){
+        setOfflineOwner(null);
+        void purgeOffline(owner).catch(()=>{});
+        if(typeof window!=="undefined")window.dispatchEvent(new Event("cl:session-expired"));
+      }else if(cacheable&&owner)void deleteOfflinePage(owner,path).catch(()=>{});
+      throw error;
+    }
     const failure=timedOut?new NetworkError("The server is taking longer than expected. Please retry."):error instanceof TypeError?new NetworkError():error;
     if(isTransientApiError(failure)){
       const saved=await fromStorage();if(saved!==undefined)return saved;

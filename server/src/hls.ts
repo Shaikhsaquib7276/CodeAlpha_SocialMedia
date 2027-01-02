@@ -3,7 +3,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {mkdir,mkdtemp,rename,rm,writeFile} from "node:fs/promises";
 import path from "node:path";
-import {createHmac,timingSafeEqual} from "node:crypto";
+import {createHash,createCipheriv,createDecipheriv,randomBytes} from "node:crypto";
 import {Readable} from "node:stream";
 import {pipeline} from "node:stream/promises";
 import {v2 as cloudinary} from "cloudinary";
@@ -47,18 +47,22 @@ const permittedCloudUrl=(raw:string,base?:string)=>{
     throw new HttpError(502,"Adaptive media unavailable.");
   return u.href;
 };
-const mac=(scope:string,value:string)=>createHmac("sha256",config.SESSION_SECRET).update(scope+"\n"+value).digest("base64url");
+// Opaque authenticated encryption, not a readable signed provider URL.
+const tokenKey=createHash("sha256").update("connectloop-hls-v1\0"+config.SESSION_SECRET).digest();
 function seal(scope:string,url:string){
-  const value=Buffer.from(JSON.stringify({url,expires:Date.now()+10*60_000})).toString("base64url");
-  return value+"."+mac(scope,value);
+  const iv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",tokenKey,iv);
+  cipher.setAAD(Buffer.from(scope));
+  const encrypted=Buffer.concat([cipher.update(JSON.stringify({url,expires:Date.now()+10*60_000}),"utf8"),cipher.final()]);
+  return Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString("base64url");
 }
 function unseal(scope:string,token:string){
-  if(token.length>4096||!/^[-\w]+\.[-\w]+$/.test(token))throw new HttpError(404,"Adaptive media unavailable.");
-  const [v,s]=token.split("."),actual=Buffer.from(s),expected=Buffer.from(mac(scope,v));
-  if(actual.length!==expected.length||!timingSafeEqual(actual,expected))throw new HttpError(404,"Adaptive media unavailable.");
+  if(token.length>4096||!/^[-\w]+$/.test(token))throw new HttpError(404,"Adaptive media unavailable.");
   try{
-    const decoded=JSON.parse(Buffer.from(v,"base64url").toString("utf8"));
-    if(typeof decoded.url!=="string"||decoded.expires<Date.now())throw Error("Expired");
+    const raw=Buffer.from(token,"base64url");if(raw.length<=28)throw Error("Invalid token");
+    const decipher=createDecipheriv("aes-256-gcm",tokenKey,raw.subarray(0,12));
+    decipher.setAAD(Buffer.from(scope));decipher.setAuthTag(raw.subarray(12,28));
+    const decoded=JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)),decipher.final()]).toString("utf8"));
+    if(typeof decoded.url!=="string"||!Number.isFinite(decoded.expires)||decoded.expires<Date.now())throw Error("Expired");
     return permittedCloudUrl(decoded.url);
   }catch{throw new HttpError(404,"Adaptive media unavailable.");}
 }

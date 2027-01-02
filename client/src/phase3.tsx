@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
-import { api, currentToken, setToken, type User, type Page } from "./api";
+import { api, isTransientApiError, currentToken, setToken, type User, type Page } from "./api";
 const err = (e: unknown) =>
   e instanceof Error ? e.message : "Something went wrong.";
 export function useRealtime(userId: string) {
@@ -249,9 +249,9 @@ export function Messages({user,connected}:{user:User;connected:boolean}){
   queryFn:({pageParam})=>api<Page<Conversation>>("/conversations"+(pageParam?"?before="+encodeURIComponent(pageParam):"")),
   getNextPageParam:p=>p.nextCursor??undefined,refetchInterval:connected?false:15000
  });
- const all=list.data?.pages.flatMap(p=>p.items)??[];
+ const all=list.isError&&!isTransientApiError(list.error)?[]:list.data?.pages.flatMap(p=>p.items)??[];
  const selected=all.find(c=>c.id===id);
- const detail=useQuery({queryKey:["conversationDetail",id],queryFn:()=>api<Conversation>("/conversations/"+id),enabled:!!id&&!selected,retry:false});
+ const detail=useQuery({queryKey:["conversationDetail",id],queryFn:()=>api<Conversation>("/conversations/"+id),enabled:!!id&&!selected,retry:false,networkMode:"always"});
  const peer=selected?.other??detail.data?.other;
  const needle=search.trim().toLowerCase();
  const filtered=all.filter(c=>!needle||[c.other.displayName,c.other.username].some(v=>v.toLowerCase().includes(needle))).sort((a,b)=>new Date(b.updatedAt).getTime()-new Date(a.updatedAt).getTime());

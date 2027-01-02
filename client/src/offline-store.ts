@@ -6,7 +6,7 @@ let owner:string|null=null, opening:Promise<IDBDatabase>|undefined;
 const PAGE_TTL=60*60_000, OUTBOX_TTL=7*24*60*60_000;
 const prefix=(id:string)=>"cl-offline-v1:"+id;
 const stalePaths=new Set<string>();
-const notify=()=>window.dispatchEvent(new Event("cl:offline-change"));
+const notify=()=>{if(typeof window!=="undefined")window.dispatchEvent(new Event("cl:offline-change"));};
 export const offlineOwner=()=>owner;
 export const offlineEnabled=(id:string|null=owner)=>{
   if(!id||typeof indexedDB==="undefined"||!globalThis.crypto?.subtle)return false;
@@ -17,8 +17,9 @@ export function setOfflineOwner(id:string|null){
 }
 export const hasSavedContent=()=>stalePaths.size>0;
 export function markSavedContent(path:string,stale:boolean){
+  const previous=stalePaths.has(path);
   if(stale)stalePaths.add(path);else stalePaths.delete(path);
-  notify();
+  if(previous!==stale)notify();
 }
 function db():Promise<IDBDatabase>{
   if(opening)return opening;
@@ -39,9 +40,10 @@ function done(tx:IDBTransaction):Promise<void>{return new Promise((resolve,rejec
 async function read<T>(store:string,key:string):Promise<T|undefined>{
   const d=await db();return req(d.transaction(store).objectStore(store).get(key)) as Promise<T|undefined>;
 }
-async function write(row:Row){
-  const d=await db(),tx=d.transaction("rows","readwrite"),finished=done(tx);
-  tx.objectStore("rows").put(row);await finished;
+async function write(row:Row,onlyExisting=false){
+  const d=await db(),tx=d.transaction("rows","readwrite"),finished=done(tx),store=tx.objectStore("rows");
+  if(!onlyExisting||await req(store.getKey(row.id))!==undefined)store.put(row);
+  await finished;
 }
 async function remove(id:string){
   const d=await db(),tx=d.transaction("rows","readwrite"),finished=done(tx);
@@ -58,11 +60,11 @@ async function keyFor(id:string){
   if(!current)s.put(candidate,id);
   await finished;return current??candidate;
 }
-async function encrypted(id:string,kind:Kind,recordId:string,value:unknown,created=Date.now()){
+async function encrypted(id:string,kind:Kind,recordId:string,value:unknown,created=Date.now(),onlyExisting=false){
   const key=await keyFor(id),iv=crypto.getRandomValues(new Uint8Array(12));
   const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(recordId)},key,new TextEncoder().encode(JSON.stringify(value)));
   if(owner!==id||!offlineEnabled(id))throw Error("Offline storage is disabled.");
-  await write({id:recordId,owner:id,kind,created,expires:created+(kind==="page"?PAGE_TTL:OUTBOX_TTL),iv,cipher});
+  await write({id:recordId,owner:id,kind,created,expires:created+(kind==="page"?PAGE_TTL:OUTBOX_TTL),iv,cipher},onlyExisting);
 }
 async function decrypt<T>(row:Row):Promise<T|undefined>{
   if(row.expires<Date.now()){await remove(row.id);return;}
@@ -106,10 +108,13 @@ export async function readOfflinePage<T>(id:string,path:string):Promise<T|undefi
   if(owner!==id||!offlineEnabled(id)||!canCachePage(path))return;
   try{
     const row=await read<Row>("rows",await pageId(id,path));
-    return row?await decrypt<T>(row):undefined;
+    const value=row?await decrypt<T>(row):undefined;
+    return owner===id&&offlineEnabled(id)?value:undefined;
   }catch{return;}
 }
+export async function deleteOfflinePage(id:string,path:string){if(canCachePage(path))await remove(await pageId(id,path));}
 const outboxId=(id:string,clientId:string)=>id+":outbox:"+clientId;
+export async function hasOutbox(id:string,clientId:string){return !!(await read<Row>("rows",outboxId(id,clientId)));}
 export async function enqueueText(id:string,conversationId:string,clientId:string,text:string){
   if(!offlineEnabled(id)||owner!==id||!text.trim()||text.length>2000)throw Error("Offline message storage is unavailable.");
   const existing=await read<Row>("rows",outboxId(id,clientId));
@@ -129,6 +134,6 @@ export async function getOutbox(id:string):Promise<OutboxItem[]>{
 }
 export async function updateOutbox(id:string,item:OutboxItem){
   if(!await read<Row>("rows",outboxId(id,item.clientId)))return;
-  await encrypted(id,"outbox",outboxId(id,item.clientId),item,item.created);notify();
+  await encrypted(id,"outbox",outboxId(id,item.clientId),item,item.created,true);notify();
 }
 export async function removeOutbox(id:string,clientId:string){await remove(outboxId(id,clientId));notify();}

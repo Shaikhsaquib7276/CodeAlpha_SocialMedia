@@ -50,7 +50,7 @@ export function VideoPlayer({ post }: { post: Post }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState(""), [buffering, setBuffering] = useState(false);
   const [near,setNear]=useState(false);
-  useVideoSource(ref,post.id,!!post.hasHls&&near,"active",false);
+  useVideoSource(ref,post.id,!!post.hasHls,post.hasHls&&!near?"off":"active",false);
   useEffect(()=>{
     const el=ref.current;if(!el)return;
     if(typeof IntersectionObserver==="undefined"){setNear(true);return;}

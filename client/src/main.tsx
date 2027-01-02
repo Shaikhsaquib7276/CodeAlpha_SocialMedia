@@ -1342,6 +1342,19 @@ function Shell({
   );
 }
 function App() {
+  function acceptAccount(next:string|null,broadcast=false){
+    const previous=offlineOwner();setOfflineOwner(next);
+    if(previous&&previous!==next)void purgeOffline(previous).catch(()=>{});
+    try{
+      const stored=localStorage.getItem("cl-last-account")??"";
+      if(stored!==(next??"")){
+        if(stored&&stored!==previous)void purgeOffline(stored).catch(()=>{});
+        localStorage.setItem("cl-last-account",next??"");
+        broadcast=true;
+      }
+      if(broadcast)localStorage.setItem("cl-auth-change",crypto.randomUUID());
+    }catch{}
+  }
   const [linkRecovery, setLinkRecovery] = useState(() =>
     /^#(reset|verify)=/.test(location.hash),
   );
@@ -1351,7 +1364,7 @@ function App() {
     setError(null);
     try {
       const s = await api<Session>("/auth/session");
-      setOfflineOwner(s.user?.id??null);
+      acceptAccount(s.user?.id??null);
       setToken(s.csrf);
       setSession(s);
     } catch (e) {
@@ -1365,13 +1378,14 @@ function App() {
     const crossTab=(event:StorageEvent)=>{
       if(event.key==="cl-auth-change"){setOfflineOwner(null);qc.clear();location.reload();}
     };
+    const expired=()=>{qc.clear();setSession(null);void load();};
     window.addEventListener("storage",crossTab);
-    return()=>window.removeEventListener("storage",crossTab);
+    window.addEventListener("cl:session-expired",expired);
+    return()=>{window.removeEventListener("storage",crossTab);window.removeEventListener("cl:session-expired",expired);};
   },[]);
   function onAuth(s: Session) {
     qc.clear();
-    setOfflineOwner(s.user?.id??null);
-    try{localStorage.setItem("cl-auth-change",crypto.randomUUID());}catch{}
+    acceptAccount(s.user?.id??null,true);
     setToken(s.csrf);
     setSession(s);
   }
@@ -1414,7 +1428,7 @@ function App() {
         const previous=offlineOwner();
         setOfflineOwner(null);
         if(previous)await purgeOffline(previous).catch(()=>{});
-        try{localStorage.setItem("cl-auth-change",crypto.randomUUID());}catch{}
+        acceptAccount(null,true);
         qc.clear();
         setSession(null);
         await load();

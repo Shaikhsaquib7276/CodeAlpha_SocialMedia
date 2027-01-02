@@ -23,3 +23,9 @@ Remaining: actual browser profiling/benchmarks, database indexes and backend pro
 - Optional HLS_ENABLED=1. Local: two FFmpeg renditions for new uploads (requires persistent MEDIA_DIR); existing clips fall back to MP4. Cloudinary: authenticated adaptive manifest/segments through authorized backend proxy, on-demand transform availability/account quota and delivery must be verified. HLS.js loads only on use; MP4 fallback. Never return provider signed URLs or remove existing access checks. Additional bandwidth/CPU/storage costs possible. No live provider config changed.
 - Immutable Vite fingerprinted assets. Local disposable bounded concurrent API load probe and browser navigation/resource benchmark output in CI. Browser regression exercises offline outbox. No production load test.
 - SQLite remains an Android technology in this project; web uses IndexedDB. Android source untouched. Shared backend changes are additive/compatible but require regression testing before production deployment.
+
+### Verification and privacy hardening
+
+- Cross-tab session-change invalidation; cached resources deleted on explicit authorization rejection; queue update cannot intentionally recreate a discarded row. Browser session expiry removes local access.
+- Cloud HLS part tokens are encrypted, scoped to post and asset, expiring, and only allow the configured authenticated Cloudinary host/path. No raw signed provider URL is exposed. Local rendition access tested using a private post and a different user. Provider-side transformation still requires real account validation.
+- CI uses the existing tsx test runner for TypeScript imports, pinned HLS package checksum, a mocked Redis contract, authenticated feed/inbox/thread load probe, and real-browser offline outbox/HLS regressions. CI logs provide measurements; no speed claim before tests pass.

@@ -37,7 +37,9 @@ jobs:
       - name: TypeScript and Vite build
         run: npm run build
       - name: Web network policy tests
-        run: node --experimental-strip-types --test client/test/network-policy.test.mjs
+        run: node --import tsx --test client/test/network-policy.test.mjs
+      - name: Redis cache contract (mock provider)
+        run: node server/test/redis-cache-check.mjs
       - name: Node policy and FFmpeg tests
         run: npm test
       - name: API integration smoke

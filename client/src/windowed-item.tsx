@@ -25,7 +25,7 @@ export function WindowedItem({children,enabled,root,chat=false}:{children:ReactN
     observer.observe(el);return()=>observer.disconnect();
   },[enabled,root,chat]);
   const pin=()=>{pinned.current=true;setPlaceholder(null);};
-  return <div ref={ref} className={chat?"cl-windowed-chat":"cl-windowed-feed"} onFocusCapture={pin} onPointerDownCapture={pin}
+  return <div ref={ref} className={chat?"cl-windowed-chat":"cl-windowed-feed"} onFocusCapture={pin} onPointerDownCapture={e=>{if(e.target instanceof Element&&e.target.closest("button,a,input,textarea,select,video,[contenteditable]"))pin();}}
     style={placeholder===null?undefined:{height:placeholder}} data-windowed={placeholder===null?undefined:"true"} aria-hidden={placeholder!==null?true:undefined}>
     {placeholder===null?children:null}
   </div>;

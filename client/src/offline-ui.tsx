@@ -1,12 +1,12 @@
 import {useEffect,useState} from "react";
 import {useQueryClient,type InfiniteData} from "@tanstack/react-query";
 import {api,ApiError,isTransientApiError,setToken,type Session} from "./api";
-import {enableOffline,getOutbox,hasSavedContent,markSavedContent,offlineEnabled,offlineOwner,purgeOffline,readOfflinePage,removeOutbox,updateOutbox,type OutboxItem} from "./offline-store";
+import {enableOffline,getOutbox,hasOutbox,hasSavedContent,markSavedContent,offlineEnabled,offlineOwner,purgeOffline,readOfflinePage,removeOutbox,updateOutbox,type OutboxItem} from "./offline-store";
 
 export function useCachedFirstPage<T>(owner:string,key:readonly unknown[],path:string){
   const qc=useQueryClient(),hash=JSON.stringify(key);
   useEffect(()=>{
-    if(!offlineEnabled(owner)||qc.getQueryData(key)!==undefined)return;
+    if(!path||!offlineEnabled(owner)||qc.getQueryData(key)!==undefined)return;
     let cancelled=false;
     void readOfflinePage<T>(owner,path).then(data=>{
       if(!cancelled&&offlineOwner()===owner&&data!==undefined&&qc.getQueryData(key)===undefined){
@@ -21,7 +21,7 @@ export function useQueuedMessages(owner:string,conversationId:string){
   const [items,setItems]=useState<OutboxItem[]>([]);
   useEffect(()=>{
     let cancelled=false;
-    const refresh=()=>void getOutbox(owner).then(list=>{if(!cancelled)setItems(list.filter(x=>x.conversationId===conversationId));}).catch(()=>{});
+    const refresh=()=>void getOutbox(owner).then(list=>{if(!cancelled){const next=list.filter(x=>x.conversationId===conversationId);setItems(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);}}).catch(()=>{});
     refresh();window.addEventListener("cl:offline-change",refresh);
     const timer=window.setInterval(refresh,5000);
     return()=>{cancelled=true;clearInterval(timer);window.removeEventListener("cl:offline-change",refresh);};
@@ -32,21 +32,23 @@ type Sent={id:string;senderId:string;text:string;hasImage:boolean;createdAt:stri
 export function useOfflineSync(owner:string){
   const qc=useQueryClient();
   useEffect(()=>{
-    let stopped=false,running=false;
+    let stopped=false,running=false,nextSessionCheck=0,sessionFailures=0;
     const flush=async()=>{
-      if(stopped||running||offlineOwner()!==owner||!offlineEnabled(owner)||!navigator.onLine)return;
+      if(stopped||running||Date.now()<nextSessionCheck||offlineOwner()!==owner||!offlineEnabled(owner)||!navigator.onLine)return;
       running=true;
       const work=async()=>{
         const items=(await getOutbox(owner)).filter(x=>!x.failure&&x.nextAt<=Date.now()).slice(0,8);
         if(!items.length||stopped)return;
-        const session=await api<Session>("/auth/session","GET",undefined,{signal:AbortSignal.timeout(15000)});
+        let session:Session;
+        try{session=await api<Session>("/auth/session","GET",undefined,{signal:AbortSignal.timeout(15000)});sessionFailures=0;nextSessionCheck=0;}
+        catch{sessionFailures++;nextSessionCheck=Date.now()+Math.min(60_000,1000*2**Math.min(sessionFailures,6));return;}
         if(session.user?.id!==owner||offlineOwner()!==owner){await purgeOffline(owner);return;}
         setToken(session.csrf);
         const changed=new Set<string>();
         for(const item of items){
           if(stopped||offlineOwner()!==owner||!offlineEnabled(owner)||!navigator.onLine)break;
           // A discarded row is not intentionally submitted; server idempotency covers uncertain responses.
-          if(!(await getOutbox(owner)).some(x=>x.clientId===item.clientId))continue;
+          if(!await hasOutbox(owner,item.clientId))continue;
           try{
             const sent=await api<Sent>("/conversations/"+item.conversationId+"/messages","POST",
               {clientId:item.clientId,text:item.text},{signal:AbortSignal.timeout(20000)});

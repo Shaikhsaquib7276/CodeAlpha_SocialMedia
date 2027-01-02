@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -448,7 +448,7 @@ export function DirectThread({
         )}
         <button
           className="primary"
-          disabled={busy || q.isError || (!text.trim() && !file)}
+          disabled={busy || (q.isError&&(!isTransientApiError(q.error)||!offlineEnabled(user.id)||!!file)) || (!text.trim() && !file)}
         >
           <Send size={20}/><span className="cl-sr">{busy ? "Sending…" : "Send message"}</span>
         </button>
